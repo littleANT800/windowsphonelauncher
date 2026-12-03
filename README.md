@@ -4,13 +4,20 @@
 
 本分支基于 Gorjan Jovanovski 的 [Windows Phone Launcher](https://github.com/jovanovski/windowsphonelauncher)，加入简体中文界面、应用列表拼音索引、联系人拼音 T9、相册手势和磁贴等功能。
 
-桌面可独立使用。ColorOS 17 的系统状态栏、导航和系统转场可配合模块 `0.14`，两者已在一加 Ace 6（PLQ110）验证。模块单独维护于 [WP ColorOS Module](https://github.com/littleANT800/wp-coloros-module)，访问权限由模块仓库管理。
+### 下载与安装
+
+| 组件 | APK | 适用范围 |
+| --- | --- | --- |
+| Windows Phone 中文桌面 | [下载桌面 1.0.4-zh.19](https://github.com/littleANT800/windowsphonelauncher/releases/download/v1.0.4-zh.19/Windows-Phone-Launcher-1.0.4-zh.19.apk) | Android 10 及以上，可独立使用 |
+| ColorOS 配套模块（可选） | [下载模块 0.14](https://github.com/littleANT800/wp-coloros-module/releases/download/v0.14/WP-Navigation-Turnstile-0.14-ColorOS17.apk) | 为状态栏、三键导航和系统转场添加 WP 样式 |
+
+模块已在一加 Ace 6（PLQ110 国行）的 ColorOS 17.0.0.104 上验证。安装模块后，在 LSPosed 中勾选「系统桌面」和「系统界面」。完整系统版本、作用域包名和启用步骤见[模块 0.14 安装说明](https://github.com/littleANT800/wp-coloros-module/releases/tag/v0.14)。
 
 使用 JDK 21 和 Android SDK Platform 36，运行 `./gradlew :app:assembleDebug` 构建中文 APK，输出位于 `app/build/outputs/apk/debug/app-debug.apk`，包名为 `rocks.gorjan.gokiwp.zh`。运行 `./gradlew :app:testDebugUnitTest` 可执行单元测试。覆盖安装已有版本需要相同签名。
 
 从 `1.0.4-zh.19` 起，桌面从[本 Fork 的 Releases](https://github.com/littleANT800/windowsphonelauncher/releases/latest) 检查更新。在内置 Welcome 的 about 页点击版本号即可手动检查。使用 `zh.18` 或更早本地测试版的用户，请先下载 APK 覆盖安装一次。原项目说明、作者署名及素材授权见下文、[LICENSE](LICENSE) 和 [NOTICE](NOTICE)。
 
-Donate to keep this project alive and going: [!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/jovanovski)
+支持上游桌面原作者 Gorjan Jovanovski：[Buy Me a Coffee](https://www.buymeacoffee.com/jovanovski)。
 
 
 ![Windows Launcher Preview](https://i.imgur.com/v9LR4vI.jpeg)
