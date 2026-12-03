@@ -46,8 +46,11 @@
 
 ### 支持维护者
 
-- [微信赞赏 littleANT800](https://github.com/littleANT800/littleANT800/blob/main/sponsor.md)，支持桌面中文版和 ColorOS 模块的维护。
-- [请 Gorjan Jovanovski 喝杯咖啡](https://www.buymeacoffee.com/jovanovski)，支持上游桌面原作者。
+用微信扫描下方赞赏码，可以支持 littleANT800 维护桌面中文版和 ColorOS 模块。在手机上浏览时，可以保存图片，再从微信「扫一扫」的相册中选择。
+
+<img src="https://raw.githubusercontent.com/littleANT800/littleANT800/main/assets/wechat-reward.png" width="320" alt="littleANT800 的微信赞赏码">
+
+也可以[请上游桌面原作者 Gorjan Jovanovski 喝杯咖啡](https://www.buymeacoffee.com/jovanovski)。
 
 ## 上游项目介绍
 
