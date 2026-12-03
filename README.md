@@ -17,7 +17,10 @@
 
 从 `1.0.4-zh.19` 起，桌面从[本 Fork 的 Releases](https://github.com/littleANT800/windowsphonelauncher/releases/latest) 检查更新。在内置 Welcome 的 about 页点击版本号即可手动检查。使用 `zh.18` 或更早本地测试版的用户，请先下载 APK 覆盖安装一次。原项目说明、作者署名及素材授权见下文、[LICENSE](LICENSE) 和 [NOTICE](NOTICE)。
 
-支持上游桌面原作者 Gorjan Jovanovski：[Buy Me a Coffee](https://www.buymeacoffee.com/jovanovski)。
+### 支持维护者
+
+- [微信赞赏 littleANT800](https://github.com/littleANT800/wp-coloros-module/blob/main/docs/sponsor.md)，支持桌面中文版和 ColorOS 模块的维护。
+- [请 Gorjan Jovanovski 喝杯咖啡](https://www.buymeacoffee.com/jovanovski)，支持上游桌面原作者。
 
 
 ![Windows Launcher Preview](https://i.imgur.com/v9LR4vI.jpeg)
