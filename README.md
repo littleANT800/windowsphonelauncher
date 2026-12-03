@@ -19,7 +19,7 @@
 
 ### 支持维护者
 
-- [微信赞赏 littleANT800](https://github.com/littleANT800/wp-coloros-module/blob/main/docs/sponsor.md)，支持桌面中文版和 ColorOS 模块的维护。
+- [微信赞赏 littleANT800](https://github.com/littleANT800/littleANT800/blob/main/sponsor.md)，支持桌面中文版和 ColorOS 模块的维护。
 - [请 Gorjan Jovanovski 喝杯咖啡](https://www.buymeacoffee.com/jovanovski)，支持上游桌面原作者。
 
 
