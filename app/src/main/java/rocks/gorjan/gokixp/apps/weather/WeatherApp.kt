@@ -312,7 +312,7 @@ class WeatherApp(
         // both depend on the font and on the two sizes, and a number tuned by eye here
         // would be wrong on the next screen that shipped a different Segoe.
         val condition = TextView(context).apply {
-            text = WeatherCodes.condition(now.code)
+            text = WeatherCodes.condition(context, now.code)
             typeface = font(R.font.segoeui_semilight)
             textSize = 22f
             includeFontPadding = false
@@ -653,7 +653,7 @@ class WeatherApp(
             })
 
         row.addView(TextView(context).apply {
-            text = WeatherCodes.condition(hour.code)
+            text = WeatherCodes.condition(context, hour.code)
             typeface = font(R.font.segoeui_semilight)
             textSize = 16f
             maxLines = 1
@@ -735,7 +735,7 @@ class WeatherApp(
         // where there is one, then the reading. A week and a day read the same way down
         // the page, and the eye only has to learn one column.
         row.addView(TextView(context).apply {
-            text = WeatherCodes.condition(day.code)
+            text = WeatherCodes.condition(context, day.code)
             typeface = font(R.font.segoeui_semilight)
             textSize = 16f
             maxLines = 1
@@ -923,7 +923,7 @@ class WeatherApp(
             setTextColor(palette.foreground)
         }, wide())
         column.addView(TextView(context).apply {
-            text = "${WeatherCodes.condition(day.code)}" +
+            text = "${WeatherCodes.condition(context, day.code)}" +
                 "     low ${WeatherStore.degrees(context, day.low)}"
             typeface = font(R.font.segoeui_semilight)
             textSize = 18f

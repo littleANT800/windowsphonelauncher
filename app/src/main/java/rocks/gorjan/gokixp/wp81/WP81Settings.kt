@@ -50,6 +50,10 @@ val DESKTOP_CUSTOM_ICON_KEYS = listOf("custom_icons_vista", "custom_icons_xp", "
  * - No breaking changes to user settings
  */
 class WP81Settings(private val context: Context) {
+    var lockFaceEnabled: Boolean
+        get() = prefs.getBoolean("lock_face_enabled", false)
+        set(value) { prefs.edit().putBoolean("lock_face_enabled", value).apply() }
+
     private val prefs = context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
 
     /**

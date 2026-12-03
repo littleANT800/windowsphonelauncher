@@ -161,17 +161,17 @@ data class WeatherReport(
 object WeatherCodes {
 
     /** The one word a tile face has room for, or null for a reading there is no word for. */
-    fun word(code: Int): String? = when (code) {
-        0, 1 -> "sunny"
-        2 -> "cloudy"
-        3 -> "overcast"
-        45, 48 -> "fog"
-        51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81 -> "rain"
+    fun word(context: Context, code: Int): String? = when (code) {
+        0, 1 -> context.getString(R.string.weather_condition_sunny)
+        2 -> context.getString(R.string.weather_condition_cloudy)
+        3 -> context.getString(R.string.weather_condition_overcast)
+        45, 48 -> context.getString(R.string.weather_condition_fog)
+        51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81 -> context.getString(R.string.weather_condition_rain)
         // Violent showers: rain hard enough to be its own kind of weather.
-        82 -> "storm"
-        71, 73, 75, 77, 85, 86 -> "snow"
-        95 -> "t.storm"
-        96, 99 -> "hail"
+        82 -> context.getString(R.string.weather_condition_storm)
+        71, 73, 75, 77, 85, 86 -> context.getString(R.string.weather_condition_snow)
+        95 -> context.getString(R.string.weather_condition_t_storm)
+        96, 99 -> context.getString(R.string.weather_condition_hail)
         // No reading yet, and a guess at the sky is worse than saying nothing about it.
         else -> null
     }
@@ -204,35 +204,35 @@ object WeatherCodes {
      * Freezing rain and rain are the same coat and a very different drive, and a reader
      * who has opened the weather has asked for the difference.
      */
-    fun condition(code: Int): String = when (code) {
+    fun condition(context: Context, code: Int): String = context.getString(when (code) {
         // One word for both. The WMO pair is "clear" and "mainly clear", and the
         // difference between them is a tenth of the sky - not something anybody can see
         // out of a window, and not something worth a second word and a second mark that
         // would then have to differ from each other.
-        0, 1 -> "clear"
-        2 -> "partly cloudy"
-        3 -> "overcast"
-        45 -> "fog"
-        48 -> "freezing fog"
-        51, 53, 55 -> "drizzle"
-        56, 57 -> "freezing drizzle"
-        61 -> "light rain"
-        63 -> "rain"
-        65 -> "heavy rain"
-        66, 67 -> "freezing rain"
-        71 -> "light snow"
-        73 -> "snow"
-        75 -> "heavy snow"
-        77 -> "snow grains"
-        80 -> "light showers"
-        81 -> "showers"
-        82 -> "violent showers"
-        85 -> "light snow showers"
-        86 -> "snow showers"
-        95 -> "thunderstorm"
-        96, 99 -> "thunderstorm with hail"
-        else -> "no reading"
-    }
+        0, 1 -> R.string.weather_condition_clear
+        2 -> R.string.weather_condition_partly_cloudy
+        3 -> R.string.weather_condition_overcast
+        45 -> R.string.weather_condition_fog
+        48 -> R.string.weather_condition_freezing_fog
+        51, 53, 55 -> R.string.weather_condition_drizzle
+        56, 57 -> R.string.weather_condition_freezing_drizzle
+        61 -> R.string.weather_condition_light_rain
+        63 -> R.string.weather_condition_rain
+        65 -> R.string.weather_condition_heavy_rain
+        66, 67 -> R.string.weather_condition_freezing_rain
+        71 -> R.string.weather_condition_light_snow
+        73 -> R.string.weather_condition_snow
+        75 -> R.string.weather_condition_heavy_snow
+        77 -> R.string.weather_condition_snow_grains
+        80 -> R.string.weather_condition_light_showers
+        81 -> R.string.weather_condition_showers
+        82 -> R.string.weather_condition_violent_showers
+        85 -> R.string.weather_condition_light_snow_showers
+        86 -> R.string.weather_condition_snow_showers
+        95 -> R.string.weather_condition_thunderstorm
+        96, 99 -> R.string.weather_condition_thunderstorm_with_hail
+        else -> R.string.weather_condition_no_reading
+    })
 }
 
 /**

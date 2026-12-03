@@ -76,7 +76,7 @@ abstract class MetroIndexList<T>(
     /** Whether the band carries a ring of its own to begin a search with. */
     protected open val hasSearchRing: Boolean get() = true
 
-    protected open val searchHint: String get() = "search"
+    protected open val searchHint: String get() = context.getString(R.string.ui_search)
 
     /** Where the jump grid is put up. Its own bounds unless a host says otherwise. */
     private var jumpHost: ViewGroup = this
@@ -424,6 +424,7 @@ abstract class MetroIndexList<T>(
                 if (typed == query) return
                 query = typed
                 rebuildRows()
+                list.scrollToPosition(0)
                 // For a list that can answer with more than it is holding. The rows above
                 // are everything already here, drawn at once; anything that has to be
                 // fetched arrives later and is handed back through setItems.
@@ -724,7 +725,7 @@ abstract class MetroIndexList<T>(
         jumpList.setAvailableLetters(
             rows.filterIsInstance<Row.Header>().map { it.letter }.toSet())
         adapter.notifyDataSetChanged()
-        if (needle.isNotEmpty()) list.scrollToPosition(0)
+
     }
 
     /** WP8.1 files anything not starting with a letter under a single '#' bucket. */
@@ -790,6 +791,22 @@ abstract class MetroIndexList<T>(
         paintLetterSquare(stickyLetter)
         stickyBand.setBackgroundColor(p.background)
         adapter.notifyDataSetChanged()
+    }
+
+    fun savePosition() = android.os.Bundle().apply {
+        putBoolean("searching", searching)
+        putString("query", query)
+        putParcelable("scroll", list.layoutManager?.onSaveInstanceState())
+    }
+
+    fun restorePosition(state: android.os.Bundle) {
+        if (state.getBoolean("searching")) {
+            beginSearch(animated = false, showKeyboard = false)
+            searchBox.setText(state.getString("query").orEmpty())
+            searchBox.setSelection(searchBox.length())
+        }
+        @Suppress("DEPRECATION")
+        list.layoutManager?.onRestoreInstanceState(state.getParcelable("scroll"))
     }
 
     fun scrollToTop() {

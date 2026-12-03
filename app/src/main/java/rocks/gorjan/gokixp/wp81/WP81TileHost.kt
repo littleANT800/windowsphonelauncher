@@ -157,7 +157,7 @@ class WP81TileHost(
         // indices so a first run sorts them ahead of any tiles the user already had; the
         // dense renumber that follows turns those into ordinary positions.
         val defaults = listOf(
-            Triple(WIDGET_CALENDAR, "Calendar", Tile.Kind.LIVE_CALENDAR)
+            Triple(WIDGET_CALENDAR, context.getString(R.string.ui_calendar), Tile.Kind.LIVE_CALENDAR)
         )
         // Placements for tiles this no longer provides, so a wall built before they were
         // handed back does not go on holding room for them.
@@ -183,6 +183,12 @@ class WP81TileHost(
             }
     }
 
+    private val galleryPackage: String? by lazy {
+        val gallery = android.content.Intent(android.content.Intent.ACTION_MAIN)
+            .addCategory(android.content.Intent.CATEGORY_APP_GALLERY)
+        gallery.resolveActivity(context.packageManager)?.packageName?.takeUnless { it == "android" }
+    }
+
     /**
      * Which kind of tile an icon becomes.
      *
@@ -199,7 +205,8 @@ class WP81TileHost(
             IconType.URL_SHORTCUT -> Tile.Kind.URL_SHORTCUT
             IconType.APP ->
                 PROGRAM_WIDGETS[icon.packageName]
-                    ?: if (MainActivity.isSystemApp(icon.packageName)) Tile.Kind.SYSTEM_APP
+                    ?: if (icon.packageName == galleryPackage) Tile.Kind.LIVE_PHOTOS
+                    else if (MainActivity.isSystemApp(icon.packageName)) Tile.Kind.SYSTEM_APP
                     else Tile.Kind.APP
         }
 
@@ -233,7 +240,7 @@ class WP81TileHost(
         calendarSummary: (TileSize) -> TileView.Reading? = { null }
     ): TileView.Reading? {
         val now = java.util.Date()
-        val locale = java.util.Locale.getDefault()
+        val locale = context.resources.configuration.locales[0]
         return when (tile.kind) {
             Tile.Kind.LIVE_CLOCK -> {
                 // No leading zero on the hour: a tile is read at a glance rather than
@@ -249,7 +256,7 @@ class WP81TileHost(
                 // The 1x1 has room for the weekday alone; anything bigger takes the date.
                 val date =
                     if (small) weekday
-                    else weekday + " " + java.text.SimpleDateFormat("d MMM", locale)
+                    else java.text.SimpleDateFormat(context.getString(R.string.tile_date_pattern), locale)
                         .format(now).lowercase(locale)
                 TileView.Reading(
                     number = java.text.SimpleDateFormat(timePattern, locale).format(now),
@@ -321,7 +328,7 @@ class WP81TileHost(
      * that opens out of this tile reads them from there too, and a table copied into two
      * files is a table that will be edited in one of them.
      */
-    fun weatherWord(code: Int): String? = WeatherCodes.word(code)
+    fun weatherWord(code: Int): String? = WeatherCodes.word(context, code)
 
     /**
      * Everything the weather tile says, as one face.
@@ -402,7 +409,7 @@ class WP81TileHost(
      * appointment would have filled in.
      */
     fun calendarSummary(size: TileSize, caption: String? = null): TileView.Reading {
-        val locale = java.util.Locale.getDefault()
+        val locale = context.resources.configuration.locales[0]
         val now = java.util.Date()
         val calendar = java.util.Calendar.getInstance()
         val small = size == TileSize.SMALL
@@ -422,7 +429,7 @@ class WP81TileHost(
         return TileView.Reading(
             number = calendar.get(java.util.Calendar.DAY_OF_MONTH).toString(),
             // The 1x1 has room for the date and nothing else.
-            caption = if (small) null else caption ?: "no events",
+            caption = if (small) null else caption ?: context.getString(R.string.tile_no_events),
             aside = weekday
         )
     }

@@ -82,26 +82,18 @@ class FloatingWindowManager(private val context: Context, private val container:
     }
 
     fun removeWindow(windowsDialog: WindowsDialog) {
-        try {
-            // And fades out again. The branch that took a window off the screen with no
-            // animation was the other chromes'; there is only this one now.
-            windowsDialog.animate()
-                .alpha(0f)
-                .setDuration(100)
-                .withEndAction {
-                    container.removeView(windowsDialog)
-                    activeWindows.remove(windowsDialog)
-                    onWindowCountChanged?.invoke(visibleWindowCount())
-                    onFrontWindowChanged?.invoke()
-                }
-                .start()
-        } catch (e: Exception) {
-            // Window might already be removed
+        if (windowsDialog !in activeWindows) return
+        windowsDialog.pageTransition.playOut {
+            container.removeView(windowsDialog)
+            activeWindows.remove(windowsDialog)
+            notifyWindowVisibilityChanged()
         }
     }
 
     fun removeAllWindows() {
-        activeWindows.toList().forEach { removeWindow(it) }
+        // Called during Activity teardown, when no further animation frames are guaranteed.
+        activeWindows.forEach { container.removeView(it) }
+        activeWindows.clear()
     }
 
     fun getAllActiveWindows(): List<WindowsDialog> {

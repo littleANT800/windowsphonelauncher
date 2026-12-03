@@ -1,9 +1,11 @@
 package rocks.gorjan.gokixp.wp81
 
 import android.annotation.SuppressLint
+import android.app.KeyguardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.PowerManager
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -12,6 +14,7 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.core.view.doOnPreDraw
 import android.widget.ScrollView
 import rocks.gorjan.gokixp.R
 
@@ -29,6 +32,7 @@ class StartScreenView(
 ) : ScrollView(context) {
 
     var onLaunch: ((Tile) -> Unit)? = null
+    var onExternalTileLaunch: ((Tile) -> Unit)? = null
     var onTilesChanged: ((List<Tile>) -> Unit)? = null
     var onEditModeChanged: ((Boolean) -> Unit)? = null
 
@@ -894,14 +898,8 @@ class StartScreenView(
      * of it.
      */
     private fun launchWithTurnstile(tile: Tile, view: TileView) {
-        // An installed app is handed over before the wall has finished leaving: the system
-        // draws its own opening animation over the top, and the tail of the turnstile is
-        // meant to be happening underneath it.
-        //
-        // Anything this shell opens itself - News, Zune, a window of its own - has no such
-        // animation to hide behind. It simply appears, so it waits for the wall to have
-        // actually gone: handed over early, it arrived over a screen still visibly turning.
-        val at = if (tile.kind == Tile.Kind.APP) LAUNCH_AT else 1f
+        val external = tile.kind == Tile.Kind.APP ||
+            (tile.kind == Tile.Kind.LIVE_PHOTOS && tile.packageName != "system.files")
         // A tile turned over to a notification opens that rather than the program it came
         // from: the tap is on the message, so it lands on the conversation. Only the face
         // that is actually up counts - a tile showing its icon and its name is a tile the
@@ -909,7 +907,11 @@ class StartScreenView(
         // on the name, whichever face is up. Which face that is, where the tap landed, and
         // what the line opens, are the tile's to decide - see
         // TileView.notificationOpening - and everything else launches as it always did.
-        val open = view.notificationOpening() ?: { onLaunch?.invoke(tile) }
+        val notification = view.notificationOpening()
+        val externalLaunch = if (external && notification == null) onExternalTileLaunch else null
+        val open = notification ?: { (externalLaunch ?: onLaunch)?.invoke(tile) }
+        // The foreground page should appear after the last tile has turned out, as in Music.
+        val at = if (external && externalLaunch == null) LAUNCH_AT else 1f
         // A folder is opened to get at what is inside it, so opening one of those is the
         // end of what the folder was for. Left standing, it is what the user comes back
         // to: a wall still parted around a folder they finished with, with their own tiles
@@ -2856,6 +2858,10 @@ class StartScreenView(
     }
 
     override fun onDetachedFromWindow() {
+        cancelTileDeparture()
+        cancelButtonEntrance()
+        entranceScheduled = false
+        entrancePending = false
         super.onDetachedFromWindow()
         drift.stop()
     }
@@ -2867,7 +2873,7 @@ class StartScreenView(
         // opens with on a cold start. It is also the only reliable way back from
         // playTurnstileOut, which leaves every tile turned away and transparent - and the
         // activity is not always rebuilt on the way home.
-        if (isVisible) playEntrance()
+        if (isVisible) resumeEntrance() else prepareEntrance()
     }
 
     /** Everything the drawn background depends on, so it is only rebuilt when it changes. */
@@ -2996,7 +3002,97 @@ class StartScreenView(
      * down, and the tiles also come in from the left - the rotation alone reads as tiles
      * turning on the spot, and the phone's did not turn, they arrived.
      */
+    private var entrancePending = false
+    private var entranceScheduled = false
+    private var keepTilesOnWake = false
+    // Keep the launch until Start returns, even if Android never stopped the activity.
+    private var tileDeparture: Runnable? = null
+
+    /** Keyguard can reveal Home before granting it focus. Keep that first frame populated. */
+    fun prepareEntrance() {
+        keepTilesOnWake = !context.getSystemService(PowerManager::class.java).isInteractive ||
+            context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        entrancePending = !keepTilesOnWake
+        if (keepTilesOnWake) {
+            cancelTileDeparture()
+            cancelButtonEntrance()
+            resetTurnstile()
+        }
+        grid.alpha = if (keepTilesOnWake) 1f else 0f
+    }
+
+    fun resumeEntrance() {
+        if (!keepTilesOnWake) playEntrance()
+    }
+
     fun playEntrance() {
+        keepTilesOnWake = false
+        cancelTileDeparture()
+        entrancePending = true
+        grid.alpha = 0f
+        scheduleEntrance()
+    }
+
+    /** Home can interrupt the tile turn before or after its delayed app launch. */
+    fun finishInterruptedDeparture() {
+        if (tileDeparture != null) playEntrance() else scheduleEntrance()
+    }
+
+    private fun cancelTileDeparture() {
+        tileDeparture?.let { removeCallbacks(it) }
+        tileDeparture = null
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus) scheduleEntrance()
+    }
+
+    // A button starts a timed window transition with Home already drawn beneath the app.
+    private var buttonEntranceAt = 0L
+    private val buttonEntrance = Runnable { scheduleEntrance() }
+
+    fun playButtonEntrance() {
+        if (buttonEntranceAt != 0L) {
+            finishInterruptedDeparture()
+            return
+        }
+        val windowSpeed = android.provider.Settings.Global.getFloat(
+            context.contentResolver, android.provider.Settings.Global.TRANSITION_ANIMATION_SCALE, 1f)
+        buttonEntranceAt = android.os.SystemClock.uptimeMillis() + (115 * windowSpeed).toLong()
+        playEntrance()
+    }
+
+    fun cancelButtonEntrance() {
+        removeCallbacks(buttonEntrance)
+        buttonEntranceAt = 0L
+    }
+
+    private fun scheduleEntrance() {
+        // Gesture navigation can draw Home beneath the outgoing app well before handing
+        // it to the user. Keep the grid masked throughout that part of the transition.
+        if (!entrancePending || entranceScheduled || !isShown ||
+            !isAttachedToWindow || (!hasWindowFocus() && buttonEntranceAt == 0L)) return
+        val wait = buttonEntranceAt - android.os.SystemClock.uptimeMillis()
+        if (wait > 0) {
+            removeCallbacks(buttonEntrance)
+            postDelayed(buttonEntrance, wait)
+            return
+        }
+        entranceScheduled = true
+        doOnPreDraw {
+            entranceScheduled = false
+            if (entrancePending && isShown && (hasWindowFocus() || buttonEntranceAt != 0L)) {
+                cancelButtonEntrance()
+                entrancePending = false
+                animateVisibleTiles()
+                grid.alpha = 1f
+            }
+        }
+        invalidate()
+    }
+
+    private fun animateVisibleTiles() {
         // Whatever the wall was doing when it went away, it is not doing it now. A pull
         // that was still springing back leaves the whole column shifted - which is a wall
         // that looks scrolled and cannot be scrolled back, because the offset is a
@@ -3005,9 +3101,15 @@ class StartScreenView(
         applyPull(0f)
         forEachTileView { it.resetAnimationState() }
 
+        resetTurnstile()
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled() || isEditMode) return
         val slide = ENTRANCE_OFFSET_DP * resources.displayMetrics.density
-        for (i in 0 until grid.childCount) {
-            val child = grid.getChildAt(i)
+        val visible = (0 until grid.childCount).map { grid.getChildAt(it) }
+            .filter { it is TileView && it.getLocalVisibleRect(android.graphics.Rect()) }
+            .sortedWith(compareBy({ it.top }, { it.left }))
+        // Reading order follows the laid-out grid, including wide tiles and gaps.
+        val step = minOf(38L, 320L / (visible.size - 1).coerceAtLeast(1))
+        for ((i, child) in visible.withIndex()) {
             child.animate().cancel()
             child.cameraDistance = CAMERA_DISTANCE * resources.displayMetrics.density
             child.pivotX = 0f
@@ -3029,7 +3131,7 @@ class StartScreenView(
                 .translationX(0f)
                 .translationY(0f)
                 .alpha(1f)
-                .setStartDelay(i * ENTRANCE_STAGGER_MS)
+                .setStartDelay(i * step)
                 .setDuration(TURNSTILE_IN_MS)
                 .setInterpolator(DecelerateInterpolator())
                 .start()
@@ -3043,16 +3145,26 @@ class StartScreenView(
      * once the last tile has actually gone.
      */
     fun playTurnstileOut(at: Float = LAUNCH_AT, gone: (() -> Unit)? = null, after: () -> Unit) {
+        keepTilesOnWake = false
+        cancelTileDeparture()
         if (grid.childCount == 0) { after(); gone?.invoke(); return }
+        val launch = Runnable { after() }
+        tileDeparture = launch
+        cancelButtonEntrance()
+        entrancePending = false
+        grid.alpha = 1f
         val slide = TURNSTILE_OUT_OFFSET_DP * resources.displayMetrics.density
         var maxEnd = 0L
+        var visibleIndex = 0
+        val visibleRect = android.graphics.Rect()
         for (i in 0 until grid.childCount) {
             val child = grid.getChildAt(i)
+            if (!child.getLocalVisibleRect(visibleRect)) continue
             child.animate().cancel()
             child.pivotX = 0f
             child.pivotY = (if (child.height > 0) child.height else child.measuredHeight) / 2f
             child.cameraDistance = CAMERA_DISTANCE * resources.displayMetrics.density
-            val delay = i * TURNSTILE_STAGGER_MS
+            val delay = visibleIndex++ * TURNSTILE_STAGGER_MS
             maxEnd = maxOf(maxEnd, delay + TURNSTILE_MS)
             child.animate()
                 .rotationY(-TURNSTILE_DEGREES)
@@ -3069,11 +3181,11 @@ class StartScreenView(
         // How far into the turn whatever is opening is asked for. See [launchWithTurnstile]:
         // the wall clearing and an app arriving are one movement, and where the system has
         // an animation of its own to cover the join, the two are allowed to overlap.
-        postDelayed({ after() }, (maxEnd * at).toLong())
+        postDelayed(launch, (maxEnd * at).toLong())
         // For whatever must not be seen happening. [after] is called partway through the
         // turn, with the wall still on screen; [gone] waits for the last tile, so anything
         // done here is done to a screen with nothing left on it.
-        gone?.let { postDelayed(it, maxEnd) }
+        if (gone != null) postDelayed({ if (tileDeparture === launch) gone() }, maxEnd)
     }
 
     /** Restores tiles after a [playTurnstileOut], e.g. on returning to Start. */
@@ -3277,12 +3389,11 @@ class StartScreenView(
         private const val FOLD_APPROACH_MS = 280L
 
 
-        private const val ENTRANCE_STAGGER_MS = 19L
         private const val ENTRANCE_OFFSET_DP = 24f
         private const val FLIP_STAGGER_MS = 220L
 
         /** How long one tile takes to swing in, and how far it comes from. */
-        private const val TURNSTILE_IN_MS = 200L
+        private const val TURNSTILE_IN_MS = 270L
 
         /** How far a leaving tile travels up and left as it turns away. */
         private const val TURNSTILE_OUT_OFFSET_DP = 40f
@@ -3293,7 +3404,7 @@ class StartScreenView(
          * Short of the end on purpose - the system's own opening animation covers the rest
          * of the turn. What the shell opens itself waits for all of it.
          */
-        private const val LAUNCH_AT = 0.7f
+        private const val LAUNCH_AT = 0.5f
 
         /**
          * Perspective for the hinge.

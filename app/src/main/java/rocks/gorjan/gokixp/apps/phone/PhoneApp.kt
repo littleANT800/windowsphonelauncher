@@ -6,12 +6,17 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.InsetDrawable
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
 import rocks.gorjan.gokixp.R
 import rocks.gorjan.gokixp.apps.people.ContactFace
 import rocks.gorjan.gokixp.apps.people.ContactsPage
@@ -158,7 +163,7 @@ class PhoneApp(
         // The wordmark belongs to the panorama rather than sitting above it, so it drifts
         // as the sections are pulled past underneath. Lowercase, as everything on this
         // platform is.
-        panorama.setTitle("phone")
+        panorama.setTitle(context.getString(R.string.ui_phone))
 
         favouritesColumn = sectionColumn()
         historyColumn = sectionColumn()
@@ -170,9 +175,9 @@ class PhoneApp(
             onHeld = { person, anchorY -> showContactMenu(person, anchorY) }
         }
 
-        panorama.addPage("favourites", page(favouritesColumn) {})
-        panorama.addPage("history", page(historyColumn) { extendHistory() })
-        panorama.addPage("contacts", contactsPage)
+        panorama.addPage(context.getString(R.string.ui_favourites), page(favouritesColumn) {})
+        panorama.addPage(context.getString(R.string.ui_history), page(historyColumn) { extendHistory() })
+        panorama.addPage(context.getString(R.string.ui_contacts), contactsPage)
 
         column.addView(panorama, LinearLayout.LayoutParams(MATCH, 0, 1f))
         root.addView(column, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -244,22 +249,22 @@ class PhoneApp(
         bar.addCommand(KEYPAD_ICON) { showDialer() }
         bar.menu = {
             buildList {
-                add(MetroAppBar.Item("refresh") { refresh() })
+                add(MetroAppBar.Item(context.getString(R.string.ui_refresh)) { refresh() })
                 if (!isThePhone()) {
-                    add(MetroAppBar.Item("default phone app") { onBecomeDialer() })
+                    add(MetroAppBar.Item(context.getString(R.string.ui_default_phone_app)) { onBecomeDialer() })
                 } else if (needsBluetoothName()) {
                     // Only while it is missing, and only to somebody who already holds the
                     // phone role - which is the awkward case the request with the role does
                     // not reach: it is asked as the role is taken, and anybody who took it
                     // before this existed was never asked. Rather than a dialog on the way
                     // past, or one over a live call, it is a command that says what it is.
-                    add(MetroAppBar.Item("name bluetooth devices") {
+                    add(MetroAppBar.Item(context.getString(R.string.ui_name_bluetooth_devices)) {
                         onRequestPermissions(
                             arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT))
                     })
                 }
                 if (panorama.currentPage() == PAGE_HISTORY && history.isNotEmpty()) {
-                    add(MetroAppBar.Item("delete all") { confirmClearHistory() })
+                    add(MetroAppBar.Item(context.getString(R.string.ui_delete_all)) { confirmClearHistory() })
                 }
             }
         }
@@ -322,9 +327,9 @@ class PhoneApp(
             showMenu(
                 person.name,
                 listOf(
-                    WP81ContextMenu.Item("call") { chooseNumber(person) { place(it) } },
-                    WP81ContextMenu.Item("text") { chooseNumber(person) { onShowThread(it) } },
-                    WP81ContextMenu.Item("view contact") { onShowContact(person) }
+                    WP81ContextMenu.Item(context.getString(R.string.ui_call)) { chooseNumber(person) { place(it) } },
+                    WP81ContextMenu.Item(context.getString(R.string.ui_text)) { chooseNumber(person) { onShowThread(it) } },
+                    WP81ContextMenu.Item(context.getString(R.string.ui_view_contact)) { onShowContact(person) }
                 ),
                 anchorY
             )
@@ -333,11 +338,11 @@ class PhoneApp(
         showMenu(
             person.name,
             listOf(
-                WP81ContextMenu.Item("call") { chooseNumber(person) { place(it) } },
-                WP81ContextMenu.Item("text") { chooseNumber(person) { onShowThread(it) } },
-                WP81ContextMenu.Item("view contact") { onShowContact(person) },
+                WP81ContextMenu.Item(context.getString(R.string.ui_call)) { chooseNumber(person) { place(it) } },
+                WP81ContextMenu.Item(context.getString(R.string.ui_text)) { chooseNumber(person) { onShowThread(it) } },
+                WP81ContextMenu.Item(context.getString(R.string.ui_view_contact)) { onShowContact(person) },
                 WP81ContextMenu.Item(
-                    if (person.starred) "remove from favourites" else "add to favourites"
+                    if (person.starred) context.getString(R.string.ui_remove_from_favourites) else context.getString(R.string.ui_add_to_favourites)
                 ) {
                     PeopleStore.setStarred(context, person.id, !person.starred) { refresh() }
                 }
@@ -356,6 +361,7 @@ class PhoneApp(
      * keeping in sync by hand when re-asking the phone is this cheap.
      */
     fun refresh() {
+        (overlays.lastOrNull()?.getTag(R.id.refresh_dialer_matches) as? Runnable)?.run()
         if (!PeopleStore.canRead(context)) {
             contacts = emptyList()
             bindPeople()
@@ -414,7 +420,7 @@ class PhoneApp(
         favouritesColumn.removeAllViews()
         if (!PeopleStore.canRead(context)) {
             favouritesColumn.addView(
-                note("no access to your contacts.  tap to allow") {
+                note(context.getString(R.string.ui_no_access_to_your_contacts_tap_to_allow)) {
                     onRequestPermissions(PeopleStore.permissions())
                 }, wide())
             return
@@ -422,7 +428,7 @@ class PhoneApp(
         val favourites = contacts.filter { it.starred }
         if (favourites.isEmpty()) {
             favouritesColumn.addView(
-                note("nobody starred yet.  open somebody in People and tap the star"), wide())
+                note(context.getString(R.string.ui_nobody_starred_yet_open_somebody_in_people_and_tap_the_star)), wide())
             return
         }
         // In the order they were last arranged into, with anybody starred since put at the
@@ -515,10 +521,10 @@ class PhoneApp(
         showMenu(
             person.name,
             listOf(
-                WP81ContextMenu.Item("call") { chooseNumber(person) { place(it) } },
-                WP81ContextMenu.Item("text") { chooseNumber(person) { onShowThread(it) } },
-                WP81ContextMenu.Item("view contact") { onShowContact(person) },
-                WP81ContextMenu.Item("remove from favourites") {
+                WP81ContextMenu.Item(context.getString(R.string.ui_call)) { chooseNumber(person) { place(it) } },
+                WP81ContextMenu.Item(context.getString(R.string.ui_text)) { chooseNumber(person) { onShowThread(it) } },
+                WP81ContextMenu.Item(context.getString(R.string.ui_view_contact)) { onShowContact(person) },
+                WP81ContextMenu.Item(context.getString(R.string.ui_remove_from_favourites)) {
                     PeopleStore.setStarred(context, person.id, false) { refresh() }
                 }
             ),
@@ -548,7 +554,7 @@ class PhoneApp(
         lastHistoryDay = NO_DAY
         if (!PhoneHistory.hasAccess(context)) {
             historyColumn.addView(
-                note("no access to your call history.  tap to allow") {
+                note(context.getString(R.string.ui_no_access_to_your_call_history_tap_to_allow)) {
                     onRequestPermissions(PhoneHistory.permissions())
                 }, wide())
             return
@@ -557,16 +563,16 @@ class PhoneApp(
         // while somebody else has it: once this is the phone there is nothing to say.
         if (!isThePhone()) {
             historyColumn.addView(
-                note("another app is handling calls.  tap to make Phone your dialler") {
+                note(context.getString(R.string.ui_another_app_is_handling_calls_tap_to_make_phone_your_dialler)) {
                     onBecomeDialer()
                 }, wide())
         }
         if (historyFailed) {
-            historyColumn.addView(note("the call log could not be read"), wide())
+            historyColumn.addView(note(context.getString(R.string.ui_the_call_log_could_not_be_read)), wide())
             return
         }
         if (history.isEmpty()) {
-            historyColumn.addView(note("no calls yet"), wide())
+            historyColumn.addView(note(context.getString(R.string.ui_no_calls_yet)), wide())
             return
         }
         pendingCalls.clear()
@@ -740,10 +746,10 @@ class PhoneApp(
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(ARROW_DP + 10), 0, 0, dp(10))
         }
-        row.addView(actionWord("call history") { showNumberHistory(entry) })
+        row.addView(actionWord(context.getString(R.string.ui_call_history)) { showNumberHistory(entry) })
         val person = entry.contact
-        if (person != null) row.addView(actionWord("view contact") { onShowContact(person) })
-        else row.addView(actionWord("add contact") { onNewContact(entry.number) })
+        if (person != null) row.addView(actionWord(context.getString(R.string.ui_view_contact)) { onShowContact(person) })
+        else row.addView(actionWord(context.getString(R.string.ui_add_contact)) { onNewContact(entry.number) })
         return row
     }
 
@@ -821,7 +827,7 @@ class PhoneApp(
             },
             LinearLayout.LayoutParams(MATCH, 0, 1f)
         )
-        column.addView(note("reading the call log…"), wide())
+        column.addView(note(context.getString(R.string.ui_reading_the_call_log)), wide())
 
         val bar = MetroAppBar(context, palette)
         bar.addCommand(CALL_ICON) { place(entry.number) }
@@ -831,7 +837,7 @@ class PhoneApp(
         PhoneHistory.forNumber(context, entry.number) { calls ->
             column.removeAllViews()
             if (calls.isEmpty()) {
-                column.addView(note("no calls with this number"), wide())
+                column.addView(note(context.getString(R.string.ui_no_calls_with_this_number)), wide())
                 return@forNumber
             }
             for (call in calls) column.addView(callRow(call), wide())
@@ -851,9 +857,9 @@ class PhoneApp(
         val text = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         text.addView(TextView(context).apply {
             this.text = when (entry.direction) {
-                PhoneHistory.Direction.OUTGOING -> "outgoing"
-                PhoneHistory.Direction.INCOMING -> "incoming"
-                PhoneHistory.Direction.MISSED -> "missed"
+                PhoneHistory.Direction.OUTGOING -> context.getString(R.string.ui_outgoing)
+                PhoneHistory.Direction.INCOMING -> context.getString(R.string.ui_incoming)
+                PhoneHistory.Direction.MISSED -> context.getString(R.string.ui_missed)
             }
             typeface = font(R.font.segoeui_regular)
             textSize = 16f
@@ -904,9 +910,9 @@ class PhoneApp(
             return
         }
         ask(
-            "delete all",
-            "This clears every call from the phone's history, not just the ones shown here.",
-            "delete"
+            context.getString(R.string.ui_delete_all),
+            context.getString(R.string.ui_clear_call_history_message),
+            context.getString(R.string.ui_delete)
         ) {
             PhoneHistory.clear(context) { readHistory() }
         }
@@ -916,20 +922,20 @@ class PhoneApp(
         showMenu(
             entry.title,
             buildList {
-                add(WP81ContextMenu.Item("text") { onShowThread(entry.number) })
-                add(WP81ContextMenu.Item("call") { place(entry.number) })
+                add(WP81ContextMenu.Item(context.getString(R.string.ui_text)) { onShowThread(entry.number) })
+                add(WP81ContextMenu.Item(context.getString(R.string.ui_call)) { place(entry.number) })
                 val person = entry.contact
                 if (person != null) {
-                    add(WP81ContextMenu.Item("view contact") { onShowContact(person) })
+                    add(WP81ContextMenu.Item(context.getString(R.string.ui_view_contact)) { onShowContact(person) })
                 } else {
-                    add(WP81ContextMenu.Item("save to contacts") { onNewContact(entry.number) })
+                    add(WP81ContextMenu.Item(context.getString(R.string.ui_save_to_contacts)) { onNewContact(entry.number) })
                 }
                 // Last, under the things the row is usually held for. It is the one command
                 // here that is about the number as a piece of text rather than about the
                 // person - pasting it into a message, into a form, reading it out to
                 // somebody - and a withheld caller never reaches this list, so there is
                 // always a number there to take.
-                add(WP81ContextMenu.Item("copy number") { copyNumber(entry.number) })
+                add(WP81ContextMenu.Item(context.getString(R.string.ui_copy_number)) { copyNumber(entry.number) })
             },
             anchor
         )
@@ -960,7 +966,7 @@ class PhoneApp(
             // The pad is the keypad; the page is the dialer. What is on screen is a number
             // being put together and the people it might be, and only one part of that is
             // keys - naming the whole page after them named it after its furniture.
-            setTitle("dialer")
+            setTitle(context.getString(R.string.ui_dialer))
             onBack = { dismissOverlay(page) }
         }
         page.addView(header, wide())
@@ -975,13 +981,21 @@ class PhoneApp(
         // the keys: five people is more than fits on a short phone under a keypad, and a
         // list that pushed the keys off the bottom of the screen would have answered the
         // question by taking away the thing that asked it.
-        val matches = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        val matchScroller = ScrollView(context).apply {
+        val results = KeypadMatches()
+        val matchList = RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context)
+            adapter = results
+            itemAnimator = null
             overScrollMode = View.OVER_SCROLL_NEVER
-            isVerticalScrollBarEnabled = false
-            addView(matches, LinearLayout.LayoutParams(MATCH, WRAP))
         }
-        page.addView(matchScroller, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        val accessNote = note(context.getString(R.string.ui_no_access_to_your_contacts_tap_to_allow)) {
+            onRequestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS))
+        }.apply { visibility = View.GONE }
+        val candidates = FrameLayout(context).apply {
+            addView(matchList, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(accessNote, FrameLayout.LayoutParams(MATCH, WRAP))
+        }
+        page.addView(candidates, LinearLayout.LayoutParams(MATCH, 0, 1f))
 
         // One grid, held at the foot of the page: the number, the digits under it, and
         // under those the three keys that are about the number rather than about a digit.
@@ -1026,59 +1040,23 @@ class PhoneApp(
         palette.applyToPageText(typed)
         keys.addView(typed, wideCell())
 
-        // The rows on screen, by who is on them.
-        //
-        // Kept so that a keystroke can change the list without rebuilding it. Emptying the
-        // column and filling it again is the obvious way and the wrong one: most of an
-        // answer is usually the same people as the answer before it, and tearing their
-        // rows down only to build the same rows again throws away every face that had
-        // finished decoding - which is a list that flashes on every key pressed.
-        val rows = LinkedHashMap<String, View>()
-
-        fun showMatches(found: List<PeopleStore.Reachable>) {
-            val wanted = found.map { "${it.contact.id}:${it.number}" }
-            // The people who are no longer an answer. Taken out first, so what is left is
-            // already in the right order more often than not.
-            for (gone in rows.keys - wanted.toSet()) {
-                matches.removeView(rows.remove(gone))
-            }
-            for ((index, person) in found.withIndex()) {
-                val id = wanted[index]
-                val standing = rows[id]
-                if (standing == null) {
-                    val row = matchRow(person)
-                    rows[id] = row
-                    matches.addView(row, index, wide())
-                } else if (matches.indexOfChild(standing) != index) {
-                    // Moved rather than remade: a row that has slid up the list is the
-                    // same row, and its face has already been decoded once.
-                    matches.removeView(standing)
-                    matches.addView(standing, index)
-                }
-            }
-        }
-
-        // Which search the list above the number is waiting for. The book is read on its
-        // own thread, and a slow answer to "07" must not land on top of the right answer
-        // to "0712345" that was asked for after it.
         var pending = 0
         fun repaint() {
             val typedNow = typed.text.toString()
-            pending++
-            val token = pending
-            // What is standing is left standing until the book answers. It belongs to the
-            // digits of a keystroke ago, which is a moment out of date rather than wrong -
-            // and a list that empties itself between every pair of answers is a list that
-            // blinks at the user for the whole time they are typing.
-            if (typedNow.count { it.isDigit() } < MATCH_FROM) {
-                showMatches(emptyList())
+            val token = ++pending
+            val hasDigits = typedNow.any { it.isDigit() }
+            val needsAccess = hasDigits && !PeopleStore.canRead(context)
+            accessNote.visibility = if (needsAccess) View.VISIBLE else View.GONE
+            matchList.visibility = if (needsAccess) View.GONE else View.VISIBLE
+            if (!hasDigits || needsAccess) {
+                results.submitList(emptyList())
                 return
             }
             PeopleStore.keypadMatches(context, typedNow) { found ->
-                if (token != pending) return@keypadMatches
-                showMatches(found)
+                if (token == pending && page in overlays) results.submitList(found)
             }
         }
+        page.setTag(R.id.refresh_dialer_matches, Runnable { repaint() })
         typed.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -1127,8 +1105,8 @@ class PhoneApp(
 
         page.addView(keys, wide())
 
-        repaint()
         pushOverlay(page)
+        repaint()
     }
 
     /**
@@ -1176,63 +1154,58 @@ class PhoneApp(
      * keypad is a person, and a person's page is not this app's. The ring is the call,
      * which is what the pad was opened to make.
      */
-    private fun matchRow(found: PeopleStore.Reachable): View {
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(KEYPAD_MARGIN_DP), dp(MATCH_ROW_PAD_DP), dp(KEYPAD_MARGIN_DP),
-                dp(MATCH_ROW_PAD_DP))
-        }
+    private inner class KeypadMatches :
+        ListAdapter<PeopleStore.Reachable, MatchHolder>(MATCH_DIFF) {
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = MatchHolder()
+        override fun onBindViewHolder(holder: MatchHolder, position: Int) = holder.bind(getItem(position))
+    }
 
-        // The same square the contact list puts at the head of a row, at the same size:
-        // somebody found on the keypad is the same person the list shows, and a face that
-        // was a different size here would say they were a different kind of thing.
-        row.addView(
-            ContactFace(context, palette).apply {
-                setLetterSize(MATCH_FACE_SP)
-                show(found.contact)
-            },
-            LinearLayout.LayoutParams(dp(MATCH_FACE_DP), dp(MATCH_FACE_DP))
-        )
-
-        val words = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            isClickable = true
-            setOnClickListener {
-                Haptics.tap(it)
-                onShowContact(found.contact)
-            }
-            TiltEffect.apply(this)
-        }
-        words.addView(TextView(context).apply {
-            text = found.contact.name
+    private inner class MatchHolder : RecyclerView.ViewHolder(LinearLayout(context)) {
+        private val face = ContactFace(context, palette).apply { setLetterSize(MATCH_FACE_SP) }
+        private val name = TextView(context).apply {
             typeface = font(R.font.segoeui_regular)
             textSize = 19f
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setTextColor(palette.foreground)
             includeFontPadding = false
-        }, wide())
-        // The number they were found by, and not only for show: somebody with a work and a
-        // home number matched on one of them, and the ring acts on that one.
-        words.addView(TextView(context).apply {
-            text = found.number
+        }
+        private val number = TextView(context).apply {
             typeface = font(R.font.segoeui_regular)
             textSize = 13f
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setTextColor(palette.foregroundSubtle)
             setPadding(0, dp(3), 0, 0)
-        }, wide())
-        row.addView(words, LinearLayout.LayoutParams(0, WRAP, 1f).apply {
-            marginStart = dp(16)
-        })
+        }
+        private lateinit var bound: PeopleStore.Reachable
 
-        // The ring, and only the one. A keypad is somebody about to make a call - that is
-        // what they opened it to do - and a second ring beside it for writing to them
-        // instead would be answering a question nobody asked here.
-        row.addView(reachKey(CALL_ICON) { place(found.number) }, ring(first = true))
-        return row
+        init {
+            val row = itemView as LinearLayout
+            row.layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.setPadding(dp(KEYPAD_MARGIN_DP), dp(MATCH_ROW_PAD_DP), dp(KEYPAD_MARGIN_DP), dp(MATCH_ROW_PAD_DP))
+            row.addView(face, LinearLayout.LayoutParams(dp(MATCH_FACE_DP), dp(MATCH_FACE_DP)))
+            val words = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setOnClickListener {
+                    Haptics.tap(it)
+                    onShowContact(bound.contact)
+                }
+                TiltEffect.apply(this)
+                addView(name, wide())
+                addView(number, wide())
+            }
+            row.addView(words, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(16) })
+            row.addView(reachKey(CALL_ICON) { place(bound.number) }, ring(first = true))
+        }
+
+        fun bind(found: PeopleStore.Reachable) {
+            bound = found
+            face.show(found.contact)
+            name.text = found.contact.name
+            number.text = found.number
+        }
     }
 
     /**
@@ -1395,6 +1368,13 @@ class PhoneApp(
 
         /** Spelled here as every class in this shell spells it, beside the marks it names. */
         const val ICON_DIR = "custom_icons_8"
+        private val MATCH_DIFF = object : DiffUtil.ItemCallback<PeopleStore.Reachable>() {
+            override fun areItemsTheSame(old: PeopleStore.Reachable, new: PeopleStore.Reachable) =
+                old.contact.id == new.contact.id
+
+            override fun areContentsTheSame(old: PeopleStore.Reachable, new: PeopleStore.Reachable) = old == new
+        }
+
         const val KEYPAD_ICON = "$ICON_DIR/appbar.dial.svg"
 
         /**

@@ -47,7 +47,20 @@ class NotificationListenerService : NotificationListenerService() {
         val intent: android.app.PendingIntent,
         val autoCancel: Boolean,
         val ours: Boolean
-    )
+    ) {
+        fun openFrom(host: android.app.Activity, fallback: () -> Unit) {
+            val options = if (android.os.Build.VERSION.SDK_INT >= 34) {
+                android.app.ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(
+                    android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle()
+            } else null
+            try {
+                intent.send(host, 0, null, null, null, null, options)
+                if (autoCancel) dismiss(key)
+            } catch (_: android.app.PendingIntent.CanceledException) {
+                fallback()
+            }
+        }
+    }
 
     /**
      * One notification as the Action Center lists it.
@@ -113,7 +126,8 @@ class NotificationListenerService : NotificationListenerService() {
          * underneath it would be the same track twice. See WP81ActionCenter.setMedia.
          */
         val media: Boolean,
-        val opening: Opening?
+        val opening: Opening?,
+        val personal: Boolean
     )
 
     companion object {
@@ -217,7 +231,7 @@ class NotificationListenerService : NotificationListenerService() {
 
 
         /** The shade as it stands, newest first. See [ShadeEntry]. */
-        fun shade(): List<ShadeEntry> = shadeEntries
+        fun shade(): List<ShadeEntry> = if (instance != null) shadeEntries else emptyList()
 
         /**
          * Retires everything the user is allowed to retire - the shade's "clear all".
@@ -602,6 +616,8 @@ class NotificationListenerService : NotificationListenerService() {
         if (title.isEmpty() && text.isEmpty()) return null
         val body = bodyOf(sbn.notification, extras, text)
         return ShadeEntry(
+            personal = sbn.user == android.os.Process.myUserHandle() &&
+                notification.visibility != android.app.Notification.VISIBILITY_SECRET,
             packageName = sbn.packageName,
             key = sbn.key,
             title = title,

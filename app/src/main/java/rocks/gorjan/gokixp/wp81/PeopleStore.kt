@@ -528,7 +528,7 @@ object PeopleStore {
      * rather than kept as separate lists, because to the person typing they are one
      * question with one answer.
      *
-     * Favourites first, whatever they matched on. Somebody starred is somebody rung
+     * Complete numbers and complete name spellings first, then favourites among partial matches. Somebody starred is somebody rung
      * often enough to say so, and the whole reason a half-typed number is worth answering
      * at all is that the answer is usually one of the handful of people the phone is
      * really for. Below them the order is the confidence: a number that *starts* the way
@@ -566,13 +566,17 @@ object PeopleStore {
         }
     }
 
+    private enum class KeypadRank { EXACT_NUMBER, EXACT_NAME, NUMBER_PREFIX, NAME_PREFIX, NUMBER_PART }
+
     private fun search(context: Context, typed: String): List<Reachable> {
-        val best = HashMap<Long, Pair<Int, Reachable>>()
+        val best = HashMap<Long, Pair<KeypadRank, Reachable>>()
         for (row in rows(context)) {
             val rank = when {
-                row.digits.startsWith(typed) -> 0
-                row.words.any { it.startsWith(typed) } -> 1
-                row.digits.contains(typed) -> 2
+                row.digits == typed -> KeypadRank.EXACT_NUMBER
+                typed.length >= 2 && typed in row.words -> KeypadRank.EXACT_NAME
+                row.digits.startsWith(typed) -> KeypadRank.NUMBER_PREFIX
+                row.words.any { it.startsWith(typed) } -> KeypadRank.NAME_PREFIX
+                row.digits.contains(typed) -> KeypadRank.NUMBER_PART
                 else -> continue
             }
             val standing = best[row.contact.id]
@@ -583,6 +587,7 @@ object PeopleStore {
         return best.values
             .sortedWith(
                 compareBy(
+                    { it.first > KeypadRank.EXACT_NAME },
                     { !it.second.contact.starred },
                     { it.first },
                     { it.second.contact.name.lowercase() }
@@ -598,11 +603,8 @@ object PeopleStore {
      * types 5-2-6-2 for the surname as readily as 5-6-4-6 for the first name, and neither
      * of them runs across the space between the two.
      *
-     * Accents come off first, so Jokic is found by typing Jokic - which is what the keys
-     * can spell, there being no key for the one with the accent on it. A name in a script
-     * the keys cannot spell at all - Cyrillic, Chinese, Arabic - comes back with no words,
-     * and that is the honest answer: those people are found here by their number, and by
-     * name in the search that has a whole keyboard behind it.
+     * Accents are removed for Latin per-word matching. Chinese names also contribute
+     * the full pinyin and the initials of each syllable.
      */
     private fun t9(name: String): List<String> {
         val plain = Normalizer.normalize(name, Normalizer.Form.NFD).replace(MARKS, "")
@@ -620,6 +622,12 @@ object PeopleStore {
             }
         }
         if (word.isNotEmpty()) words.add(word.toString())
+        Pinyin.reading(name)?.let { reading ->
+            for (spelling in listOf(reading.full, reading.initials)) {
+                val digits = spelling.mapNotNull(::keyFor).joinToString("")
+                if (digits.isNotEmpty() && digits !in words) words.add(digits)
+            }
+        }
         return words
     }
 

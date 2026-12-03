@@ -94,6 +94,8 @@ class WP81SettingsView(
     var onFullscreenChanged: ((Boolean) -> Unit)? = null
 
     /** Fired when the pull-down is pointed at the Action Center, or back at Android's shade. */
+    var onLockFaceChanged: ((Boolean) -> Unit)? = null
+    var onPreviewLockFace: (() -> Unit)? = null
     var onActionCenterChanged: ((Boolean) -> Unit)? = null
 
     /** Tapping the row that asks the phone to send its links to the launcher. */
@@ -141,6 +143,8 @@ class WP81SettingsView(
     var onAppListSearchFocusChanged: ((Boolean) -> Unit)? = null
 
     /** Fired when the Photos tile is set to turn through clips as well as stills. */
+    var onChoosePhotoFolder: (() -> Unit)? = null
+    var onClearPhotoFolder: (() -> Unit)? = null
     var onPhotoTileVideosChanged: ((Boolean) -> Unit)? = null
 
     /**
@@ -165,7 +169,7 @@ class WP81SettingsView(
      * The category pages behind it are pushed, and do carry the arrow. See [pageHeader].
      */
     private val header = TextView(context).apply {
-        text = "settings"
+        text = context.getString(R.string.ui_settings)
         typeface = ResourcesCompat.getFont(context, R.font.segoeui_light)
         textSize = APP_TITLE_SP
         includeFontPadding = false
@@ -240,7 +244,7 @@ class WP81SettingsView(
         get() = customBackground != null && customBackground == selectedBackground
 
     private val blurLabel = TextView(context).apply {
-        text = "blur"
+        text = context.getString(R.string.ui_blur)
         typeface = ResourcesCompat.getFont(context, R.font.segoeui_semibold)
         textSize = 12f
         setPadding(dp(24), dp(6), dp(24), dp(2))
@@ -248,7 +252,7 @@ class WP81SettingsView(
     }
     private val blurSlider = MetroSlider(context).apply { visibility = GONE }
 
-    private val driftRow = SwitchRow("drift wallpaper") { on -> onDriftChanged?.invoke(on) }
+    private val driftRow = SwitchRow(context.getString(R.string.ui_drift_wallpaper)) { on -> onDriftChanged?.invoke(on) }
 
     /**
      * Puts every tile the user has painted back to the accent, for as long as it is on.
@@ -270,7 +274,7 @@ class WP81SettingsView(
      * appears only once a picture is set is one the user has no way of finding.
      */
     private val hideColorsRow =
-        SwitchRow("hide custom tile colors") { on -> onHideTileColorsChanged?.invoke(on) }
+        SwitchRow(context.getString(R.string.ui_hide_custom_tile_colors)) { on -> onHideTileColorsChanged?.invoke(on) }
 
     /**
      * Darkens every tile showing the photo, not only the ones with words on them.
@@ -282,7 +286,7 @@ class WP81SettingsView(
      * picture rather than under the tiles because it is a setting about how much of the
      * picture comes through, which is what the blur and the drift above it are too.
      */
-    private val dimAllRow = SwitchRow("dim all tiles") { on ->
+    private val dimAllRow = SwitchRow(context.getString(R.string.ui_dim_all_tiles)) { on ->
         // Shown from here rather than waiting on the host to hand the page its settings
         // back: the slider is the switch's own detail, and it should arrive with it.
         applyDimSliderVisibility()
@@ -298,7 +302,7 @@ class WP81SettingsView(
      * and means nothing without it. See [blurSlider], which is shaped the same way.
      */
     private val dimLabel = TextView(context).apply {
-        text = "dim"
+        text = context.getString(R.string.ui_dim)
         typeface = ResourcesCompat.getFont(context, R.font.segoeui_semibold)
         textSize = 12f
         setPadding(dp(24), dp(0), dp(24), dp(2))
@@ -315,7 +319,7 @@ class WP81SettingsView(
      * is a page the user has no way of reaching.
      */
     private val openLinksRow =
-        SwitchRow("open links in Internet Explorer") { on -> onOpenLinksInIeChanged?.invoke(on) }
+        SwitchRow(context.getString(R.string.ui_open_links_in_internet_explorer)) { on -> onOpenLinksInIeChanged?.invoke(on) }
 
     /**
      * Whether the three keys along the bottom are painted in the accent.
@@ -326,7 +330,7 @@ class WP81SettingsView(
      * showing their colour or it is not. See [WP81NavBar.setAccented].
      */
     private val accentNavBarRow =
-        SwitchRow("color the navigation bar") { on -> onAccentNavBarChanged?.invoke(on) }
+        SwitchRow(context.getString(R.string.ui_color_the_navigation_bar)) { on -> onAccentNavBarChanged?.invoke(on) }
 
     /**
      * Takes the three keys off the screen, and gives the wall the height they were on.
@@ -341,7 +345,14 @@ class WP81SettingsView(
      * that is missing. Its stored answer is untouched, so the keys come back wearing
      * whatever they were. See [setScreenControls].
      */
-    private val hideNavBarRow = SwitchRow("hide the navigation bar") { on ->
+    private val lockFaceRow = SwitchRow(context.getString(R.string.lock_face)) {
+        onLockFaceChanged?.invoke(it)
+    }
+    private val previewLockRow = ActionRow(context.getString(R.string.lock_preview)) { onPreviewLockFace?.invoke() }
+
+    fun setLockFace(on: Boolean) = lockFaceRow.set(on)
+
+    private val hideNavBarRow = SwitchRow(context.getString(R.string.ui_hide_the_navigation_bar)) { on ->
         // From here rather than on the host's way back, for the same reason the dim
         // slider appears with its own switch: the row it hides is directly below this
         // one and should go as the switch is thrown.
@@ -361,7 +372,7 @@ class WP81SettingsView(
      * what Android does for anything running full screen.
      */
     private val fullscreenRow =
-        SwitchRow("full screen") { on -> onFullscreenChanged?.invoke(on) }
+        SwitchRow(context.getString(R.string.ui_full_screen)) { on -> onFullscreenChanged?.invoke(on) }
 
     /**
      * The phone's status bar, and what a downward drag from the top of the wall opens.
@@ -381,7 +392,7 @@ class WP81SettingsView(
      * the status bar above. See `WP81Settings.getWP81ActionCenter`.
      */
     private val actionCenterRow =
-        SwitchRow("status bar and action center") { on -> onActionCenterChanged?.invoke(on) }
+        SwitchRow(context.getString(R.string.ui_status_bar_and_action_center)) { on -> onActionCenterChanged?.invoke(on) }
 
     /**
      * Where the rest of the phone's links go.
@@ -390,7 +401,7 @@ class WP81SettingsView(
      * the user itself and can be told otherwise from its own settings at any time. So the
      * row says where things stand and opens the question - see [setDefaultBrowser].
      */
-    private val defaultBrowserRow = ActionRow("default browser") { _ -> onDefaultBrowser?.invoke() }
+    private val defaultBrowserRow = ActionRow(context.getString(R.string.ui_default_browser)) { _ -> onDefaultBrowser?.invoke() }
 
     /**
      * The way through to the keyboard's settings.
@@ -401,7 +412,7 @@ class WP81SettingsView(
      * somebody who wants to turn its languages or its dictation on before they start
      * typing. The phone kept keyboard under settings, and so does this.
      */
-    private val keyboardRow = ActionRow("keyboard", ROOT_LABEL_SP) { _ -> onKeyboard?.invoke() }
+    private val keyboardRow = ActionRow(context.getString(R.string.ui_keyboard), ROOT_LABEL_SP) { _ -> onKeyboard?.invoke() }
 
     /**
      * What this is, who wrote it, and what changed in it.
@@ -428,10 +439,10 @@ class WP81SettingsView(
      * so the nearest honest thing is to say which of the two this row hands over to.
      */
     private val phoneSettingsRow =
-        ActionRow("phone settings", ROOT_LABEL_SP) { _ -> onPhoneSettings?.invoke() }
-            .also { it.setDetail("android's own settings, outside the launcher") }
+        ActionRow(context.getString(R.string.ui_phone_settings), ROOT_LABEL_SP) { _ -> onPhoneSettings?.invoke() }
+            .also { it.setDetail(context.getString(R.string.ui_android_s_own_settings_outside_the_launcher)) }
 
-    private val aboutRow = ActionRow("about", ROOT_LABEL_SP) { _ -> onAbout?.invoke() }
+    private val aboutRow = ActionRow(context.getString(R.string.ui_about), ROOT_LABEL_SP) { _ -> onAbout?.invoke() }
 
     /**
      * Which icon pack is dressing the apps, and the way to change it.
@@ -442,7 +453,7 @@ class WP81SettingsView(
      * Its second line carries the answer, which is where this page puts every fact it has
      * read off the phone rather than out of its own preferences. See [setIconPack].
      */
-    private val iconPackRow = ActionRow("icon pack") { onIconPack?.invoke(anchorYOf(it)) }
+    private val iconPackRow = ActionRow(context.getString(R.string.ui_icon_pack)) { onIconPack?.invoke(anchorYOf(it)) }
 
     /**
      * Whether the pack reaches Start, offered only once there is a pack to reach it.
@@ -453,7 +464,7 @@ class WP81SettingsView(
      * one. See WP81Settings.getWP81IconPackOnTiles.
      */
     private val iconPackTilesRow =
-        SwitchRow("use it on start tiles") { on -> onIconPackOnTilesChanged?.invoke(on) }
+        SwitchRow(context.getString(R.string.ui_use_it_on_start_tiles)) { on -> onIconPackOnTilesChanged?.invoke(on) }
 
     /**
      * Whether swiping across to the app list arrives with the search box up.
@@ -466,7 +477,7 @@ class WP81SettingsView(
      * button at the top of the rail. See WP81Shell.searchOnAppListOpen.
      */
     private val appListSearchRow =
-        SwitchRow("focus the search box") { on -> onAppListSearchFocusChanged?.invoke(on) }
+        SwitchRow(context.getString(R.string.ui_focus_the_search_box)) { on -> onAppListSearchFocusChanged?.invoke(on) }
 
     /**
      * Whether the Photos tile plays the camera roll's clips as well as showing its stills.
@@ -477,8 +488,16 @@ class WP81SettingsView(
      * tile, and the place to look for it is that program. See
      * WP81Settings.getWP81PhotoTileVideos.
      */
+    private val photoFolderRow = ActionRow(context.getString(R.string.photo_folder_choose)) { onChoosePhotoFolder?.invoke() }
+    private val clearPhotoFolderRow = ActionRow(context.getString(R.string.photo_folder_clear)) { onClearPhotoFolder?.invoke() }
+
+    fun setPhotoFolder(label: String?) {
+        photoFolderRow.setDetail(label ?: context.getString(R.string.photo_folder_unset))
+        clearPhotoFolderRow.view.visibility = if (label == null) GONE else VISIBLE
+    }
+
     private val photoTileVideosRow =
-        SwitchRow("show videos on the live tile") { on -> onPhotoTileVideosChanged?.invoke(on) }
+        SwitchRow(context.getString(R.string.ui_show_videos_on_the_live_tile)) { on -> onPhotoTileVideosChanged?.invoke(on) }
 
     /**
      * Backup and restore, as four rows on a page of their own.
@@ -494,16 +513,16 @@ class WP81SettingsView(
      * is up there still worth anything". See [setBackupTimes].
      */
     private val backUpToDriveRow =
-        ActionRow("back up to google drive") { _ -> onBackUpToDrive?.invoke() }
+        ActionRow(context.getString(R.string.ui_back_up_to_google_drive)) { _ -> onBackUpToDrive?.invoke() }
 
     private val backUpToFileRow =
-        ActionRow("back up to a file") { _ -> onBackUpToFile?.invoke() }
+        ActionRow(context.getString(R.string.ui_back_up_to_a_file)) { _ -> onBackUpToFile?.invoke() }
 
     private val restoreFromDriveRow =
-        ActionRow("restore from google drive") { _ -> onRestoreFromDrive?.invoke() }
+        ActionRow(context.getString(R.string.ui_restore_from_google_drive)) { _ -> onRestoreFromDrive?.invoke() }
 
     private val restoreFromFileRow =
-        ActionRow("restore from a file") { _ -> onRestoreFromFile?.invoke() }
+        ActionRow(context.getString(R.string.ui_restore_from_a_file)) { _ -> onRestoreFromFile?.invoke() }
 
     /**
      * The switch that makes the Drive copy keep itself up to date.
@@ -520,7 +539,7 @@ class WP81SettingsView(
      * promising both. See AutoBackup.
      */
     private val autoBackupRow =
-        SwitchRow("back up to google drive every day") { on ->
+        SwitchRow(context.getString(R.string.ui_back_up_to_google_drive_every_day)) { on ->
             onAutoBackupChanged?.invoke(on)
         }
 
@@ -545,18 +564,18 @@ class WP81SettingsView(
         // Both are questions about what the phone looks like rather than about the wall,
         // which is what everything under "tiles" and "wallpaper" is.
         val theme = categoryColumn(Category.THEME)
-        theme.addView(sectionLabel("background"), wide())
+        theme.addView(sectionLabel(context.getString(R.string.ui_background)), wide())
         // Two mutually exclusive choices of one word each: a column of them wasted a
         // screenful of height on a decision that fits across one row.
         backgroundRow.orientation = LinearLayout.HORIZONTAL
-        backgroundRow.addView(themeRow("Dark", true), share())
-        backgroundRow.addView(themeRow("Light", false), share())
+        backgroundRow.addView(themeRow(context.getString(R.string.ui_dark), true), share())
+        backgroundRow.addView(themeRow(context.getString(R.string.ui_light), false), share())
         theme.addView(backgroundRow, wide())
 
         // Whether there is a strip at all first, then what it looks like: the colour
         // switch belongs to the keys, so it reads as theirs when it sits under the switch
         // that decides whether they are there - and it is that switch that takes it away.
-        theme.addView(sectionLabel("screen"), wide())
+        theme.addView(sectionLabel(context.getString(R.string.ui_screen)), wide())
         theme.addView(hideNavBarRow.view, wide())
         theme.addView(accentNavBarRow.view, wide())
         theme.addView(fullscreenRow.view, wide())
@@ -565,17 +584,19 @@ class WP81SettingsView(
         // phone's - rather than a question about notifications, which are the same
         // notifications either way.
         theme.addView(actionCenterRow.view, wide())
+        theme.addView(lockFaceRow.view, wide())
+        theme.addView(previewLockRow.view, wide())
 
         // -------------------------------------------------------------- tiles
         val tiles = categoryColumn(Category.TILES)
-        tiles.addView(sectionLabel("accent color"), wide())
+        tiles.addView(sectionLabel(context.getString(R.string.ui_accent_color)), wide())
         buildAccentGrid()
         tiles.addView(accentGrid, wide())
 
         // The word the answers share is said once, in the heading: at a share of the width
         // each there is no room to repeat "columns" beside every marker, and a row of one
         // word each would spend a screenful of height on one decision.
-        tiles.addView(sectionLabel("tile columns"), wide())
+        tiles.addView(sectionLabel(context.getString(R.string.ui_tile_columns)), wide())
         val columnsRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         for (count in COLUMN_CHOICES) columnsRow.addView(columnsOption(count), share())
         tiles.addView(columnsRow, wide())
@@ -585,21 +606,21 @@ class WP81SettingsView(
         // A checkbox called "notification numbers" left the other half of that unsaid, so
         // turning it off read as turning notifications off. Naming both answers says what
         // the wall will actually look like either way.
-        tiles.addView(sectionLabel("notifications"), wide())
+        tiles.addView(sectionLabel(context.getString(R.string.ui_notifications)), wide())
         val countsRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        countsRow.addView(countsOption("numbers", true), share())
-        countsRow.addView(countsOption("dots", false), share())
+        countsRow.addView(countsOption(context.getString(R.string.ui_numbers), true), share())
+        countsRow.addView(countsOption(context.getString(R.string.ui_dots), false), share())
         tiles.addView(countsRow, wide())
 
         // The row opens the list of installed packs; the switch under it decides whether
         // the answer reaches Start as well as the app list.
-        tiles.addView(sectionLabel("app icons"), wide())
+        tiles.addView(sectionLabel(context.getString(R.string.ui_app_icons)), wide())
         tiles.addView(iconPackRow.view, wide())
         tiles.addView(iconPackTilesRow.view, wide())
 
         // -------------------------------------------------------------- wallpaper
         val wallpaper = categoryColumn(Category.WALLPAPER)
-        wallpaper.addView(sectionLabel("start background"), wide())
+        wallpaper.addView(sectionLabel(context.getString(R.string.ui_start_background)), wide())
         wallpaperStrip.orientation = LinearLayout.HORIZONTAL
         val scroller = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
@@ -641,18 +662,20 @@ class WP81SettingsView(
 
         // -------------------------------------------------------------- links
         val browser = categoryColumn(Category.BROWSER)
-        browser.addView(sectionLabel("links"), wide())
+        browser.addView(sectionLabel(context.getString(R.string.ui_links)), wide())
         browser.addView(openLinksRow.view, wide())
         browser.addView(defaultBrowserRow.view, wide())
 
         // -------------------------------------------------------------- files & photos
         val files = categoryColumn(Category.FILES)
-        files.addView(sectionLabel("photos tile"), wide())
+        files.addView(sectionLabel(context.getString(R.string.ui_photos_tile)), wide())
+        files.addView(photoFolderRow.view, wide())
+        files.addView(clearPhotoFolderRow.view, wide())
         files.addView(photoTileVideosRow.view, wide())
 
         // -------------------------------------------------------------- app list
         val appList = categoryColumn(Category.APP_LIST)
-        appList.addView(sectionLabel("search"), wide())
+        appList.addView(sectionLabel(context.getString(R.string.ui_search)), wide())
         appList.addView(appListSearchRow.view, wide())
 
         // -------------------------------------------------------------- backup
@@ -661,11 +684,11 @@ class WP81SettingsView(
         // the heading is what stops "restore from a file" being read as the fourth way of
         // saving one.
         val backup = categoryColumn(Category.BACKUP)
-        backup.addView(sectionLabel("back up"), wide())
+        backup.addView(sectionLabel(context.getString(R.string.ui_back_up)), wide())
         backup.addView(backUpToDriveRow.view, wide())
         backup.addView(backUpToFileRow.view, wide())
         backup.addView(autoBackupRow.view, wide())
-        backup.addView(sectionLabel("restore"), wide())
+        backup.addView(sectionLabel(context.getString(R.string.ui_restore)), wide())
         backup.addView(restoreFromDriveRow.view, wide())
         backup.addView(restoreFromFileRow.view, wide())
         // Seeded as never, so the rows read as rows rather than as blanks in the moment
@@ -693,7 +716,7 @@ class WP81SettingsView(
         // and putting it among the shell's own would read as one more of them.
         rootColumn.addView(phoneSettingsRow.view, wide())
         // Last, as it was on the phone: it is the one row that is not a setting at all.
-        aboutRow.setDetail("tips & tricks, permissions, release notes")
+        aboutRow.setDetail(context.getString(R.string.ui_tips_tricks_permissions_release_notes))
         rootColumn.addView(aboutRow.view, wide())
 
         // "theme" here is dark against light, not a shell to switch to. This launcher is
@@ -751,8 +774,8 @@ class WP81SettingsView(
     /** One name on the list, with the line under it naming what is behind it. */
     private fun categoryRow(category: Category): ActionRow =
         categoryRows.getOrPut(category) {
-            ActionRow(category.title, ROOT_LABEL_SP) { showCategory(category) }
-                .also { it.setDetail(category.detail) }
+            ActionRow(context.getString(category.title), ROOT_LABEL_SP) { showCategory(category) }
+                .also { it.setDetail(context.getString(category.detail)) }
         }
 
     /**
@@ -764,7 +787,7 @@ class WP81SettingsView(
      */
     private fun showCategory(category: Category) {
         shownCategory = category
-        pageHeader.setTitle(category.title)
+        pageHeader.setTitle(context.getString(category.title))
         pageBody.removeAllViews()
         pageBody.addView(categoryColumn(category), wide())
         pageScroll.scrollTo(0, 0)
@@ -988,7 +1011,7 @@ class WP81SettingsView(
         accentMoreRow.setOnClickListener { setAccentExpanded(!accentExpanded) }
         TiltEffect.apply(accentMoreRow)
 
-        accentMoreLabel.text = "more colors"
+        accentMoreLabel.text = context.getString(R.string.ui_more_colors)
         accentMoreLabel.textSize = 15f
         accentMoreLabel.typeface = ResourcesCompat.getFont(context, R.font.segoeui_regular)
         accentMoreRow.addView(accentMoreLabel, LinearLayout.LayoutParams(
@@ -1117,7 +1140,7 @@ class WP81SettingsView(
         browseSquare.addView(
             browseImage, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        browseLabel.text = "browse"
+        browseLabel.text = context.getString(R.string.ui_browse)
         browseLabel.gravity = Gravity.CENTER
         browseLabel.textSize = 13f
         browseLabel.typeface = ResourcesCompat.getFont(context, R.font.segoeui_regular)
@@ -1298,8 +1321,8 @@ class WP81SettingsView(
     fun setBackupTimes(drive: Long, file: Long) {
         backUpToDriveRow.setDetail(lastBackup(drive))
         backUpToFileRow.setDetail(lastBackup(file))
-        restoreFromDriveRow.setDetail("replaces everything on this phone")
-        restoreFromFileRow.setDetail("replaces everything on this phone")
+        restoreFromDriveRow.setDetail(context.getString(R.string.ui_replaces_everything_on_this_phone))
+        restoreFromFileRow.setDetail(context.getString(R.string.ui_replaces_everything_on_this_phone))
     }
 
     /** Seeds the switch that keeps the Drive copy up to date by itself. */
@@ -1563,6 +1586,8 @@ class WP81SettingsView(
         }
         for (row in categoryRows.values) row.repaint()
         appListSearchRow.repaint()
+        photoFolderRow.repaint()
+        clearPhotoFolderRow.repaint()
         photoTileVideosRow.repaint()
         blurLabel.setTextColor(p.accent)
         dimLabel.setTextColor(p.accent)
@@ -1577,6 +1602,8 @@ class WP81SettingsView(
         hideNavBarRow.repaint()
         fullscreenRow.repaint()
         actionCenterRow.repaint()
+        lockFaceRow.repaint()
+        previewLockRow.repaint()
         defaultBrowserRow.repaint()
         keyboardRow.repaint()
         aboutRow.repaint()
@@ -1639,14 +1666,14 @@ class WP81SettingsView(
      * Keyboard is not one of these. What is behind it is an Activity, not a column of
      * rows, so it is a row on the list that opens it directly - see [keyboardRow].
      */
-    private enum class Category(val title: String, val detail: String) {
-        THEME("theme", "dark or light, status bar, navigation bar"),
-        TILES("tiles", "accent color, columns, notifications, icons"),
-        WALLPAPER("wallpaper", "picture, blur, dim, drift, tile colors"),
-        BROWSER("internet explorer", "where links open"),
-        FILES("files & photos", "what the photos tile shows"),
-        APP_LIST("app list", "opening into search"),
-        BACKUP("backup", "keep a copy of your settings, and put one back")
+    private enum class Category(val title: Int, val detail: Int) {
+        THEME(R.string.ui_theme, R.string.ui_dark_or_light_status_bar_navigation_bar),
+        TILES(R.string.ui_tiles, R.string.ui_accent_color_columns_notifications_icons),
+        WALLPAPER(R.string.ui_wallpaper, R.string.ui_picture_blur_dim_drift_tile_colors),
+        BROWSER(R.string.ui_internet_explorer, R.string.ui_where_links_open),
+        FILES(R.string.ui_files_photos, R.string.ui_what_the_photos_tile_shows),
+        APP_LIST(R.string.ui_app_list, R.string.ui_opening_into_search),
+        BACKUP(R.string.ui_backup, R.string.ui_keep_a_copy_of_your_settings_and_put_one_back)
     }
 
     companion object {

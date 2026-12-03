@@ -1,5 +1,6 @@
 package rocks.gorjan.gokixp.wp81
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
@@ -7,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.net.wifi.WifiManager
@@ -24,7 +26,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Space
 import android.widget.TextView
+import androidx.core.animation.doOnEnd
 import androidx.core.content.res.ResourcesCompat
+import kotlin.math.roundToInt
 import rocks.gorjan.gokixp.NotificationListenerService
 import rocks.gorjan.gokixp.R
 import java.text.SimpleDateFormat
@@ -100,7 +104,7 @@ class WP81ActionCenter(
     /** An app's heading was tapped: open the app itself. */
     var onOpenApp: ((String) -> Unit)? = null
 
-    /** "clear all". */
+    /** context.getString(R.string.ac_clear). */
     var onClearAll: (() -> Unit)? = null
 
     // The mini player's four. The panel knows which app is making the sound and nothing
@@ -118,7 +122,7 @@ class WP81ActionCenter(
     /** Move playback to a position, in milliseconds. Only where the app takes it. */
     var onMediaSeek: ((String, Long) -> Unit)? = null
 
-    /** "all settings" - the shell's own settings page, not Android's. */
+    /** context.getString(R.string.ac_settings) - the shell's own settings page, not Android's. */
     var onAllSettings: (() -> Unit)? = null
 
     /**
@@ -143,8 +147,8 @@ class WP81ActionCenter(
         orientation = LinearLayout.HORIZONTAL
     }
 
-    private val clearAllRow = CommandRow("clear all", "$ICONS/appbar.close.svg")
-    private val allSettingsRow = CommandRow("all settings", "$ICONS/appbar.cog.svg")
+    private val clearAllRow = CommandRow(context.getString(R.string.ac_clear), "$ICONS/appbar.close.svg")
+    private val allSettingsRow = CommandRow(context.getString(R.string.ac_settings), "$ICONS/appbar.cog.svg")
 
     /** The two of them on their line. Held because the player above it moves it up. */
     private val commandsRow = LinearLayout(context).apply {
@@ -193,6 +197,12 @@ class WP81ActionCenter(
     // ---------------------------------------------------------------- state
 
     private var open = false
+    private var quickOnly = false
+    private var reveal = 0f
+    private var settling: ValueAnimator? = null
+    private val revealClip = Rect()
+    private var dragStartReveal = 0f
+    private var outside = false
 
     /**
      * What the mini player is currently showing, or null when nothing is playing.
@@ -380,7 +390,7 @@ class WP81ActionCenter(
     private fun buildQuickActions(): List<QuickAction> {
         val actions = listOf(
             QuickAction(
-                "wi-fi", "$ICONS/appbar.connection.wifi.variant.svg",
+                context.getString(R.string.ac_wifi), "$ICONS/appbar.connection.wifi.variant.svg",
                 state = { wifiOn() },
                 // Settings.Panel is the inline sheet the platform offers in place of the
                 // toggle it took away: it comes up over the launcher rather than leaving
@@ -388,7 +398,7 @@ class WP81ActionCenter(
                 press = { start(Intent(Settings.Panel.ACTION_WIFI)) }
             ),
             QuickAction(
-                "bluetooth", "$ICONS/appbar.connection.bluetooth.svg",
+                context.getString(R.string.ac_bluetooth), "$ICONS/appbar.connection.bluetooth.svg",
                 state = { bluetoothOn() },
                 press = {
                     // Turning it on is a request the platform will put to the user;
@@ -400,12 +410,12 @@ class WP81ActionCenter(
                 }
             ),
             QuickAction(
-                "flight mode", "$ICONS/appbar.plane.svg",
+                context.getString(R.string.ac_flight), "$ICONS/appbar.plane.svg",
                 state = { airplaneOn() },
                 press = { start(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)) }
             ),
             QuickAction(
-                "camera", "$ICONS/appbar.camera.svg",
+                context.getString(R.string.ac_camera), "$ICONS/appbar.camera.svg",
                 // A command rather than a switch, so it is never lit: there is nothing for
                 // it to be the state of. The phone's own camera quick action was the same -
                 // a way to the camera from a screen you had already pulled down.
@@ -857,7 +867,7 @@ class WP81ActionCenter(
     // ---------------------------------------------------------------- the two commands
 
     /**
-     * "clear all" and "all settings": a glyph with a word beside it, in the small caps the
+     * context.getString(R.string.ac_clear) and context.getString(R.string.ac_settings): a glyph with a word beside it, in the small caps the
      * phone set its commands in.
      */
     private inner class CommandRow(label: String, asset: String) {
@@ -934,7 +944,7 @@ class WP81ActionCenter(
         emptyLine.typeface = font(R.font.segoeui_regular)
         emptyLine.gravity = Gravity.CENTER
         emptyLine.setPadding(dp(20), dp(56), dp(20), dp(20))
-        emptyLine.text = "no notifications"
+        emptyLine.text = context.getString(R.string.ac_empty)
     }
 
     /**
@@ -962,13 +972,14 @@ class WP81ActionCenter(
      * gestures, so half the drags aimed at it were taken by the system before they arrived.
      */
     private fun buildGrabber() {
+        grabber.contentDescription = context.getString(R.string.ac_close)
         grabber.isClickable = true
         grabber.addView(grabberHandle, LayoutParams(dp(42), dp(3), Gravity.CENTER))
         panel.addView(grabber, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(GRABBER_DP)))
         grabber.setOnClickListener {
             Haptics.tap(grabber)
-            close()
+            if (quickOnly) expand() else close()
         }
     }
 
@@ -1002,6 +1013,9 @@ class WP81ActionCenter(
                 dragStartY = ev.y
                 dragStartX = ev.x
                 dragging = false
+                dragStartReveal = reveal * travel()
+                outside = quickOnly && ev.y >= panel.top + dragStartReveal
+                if (outside) return true
                 dragFromList = overNotifications(ev.y)
             }
             MotionEvent.ACTION_MOVE -> {
@@ -1009,6 +1023,12 @@ class WP81ActionCenter(
                 val dy = ev.y - dragStartY
                 val vertical = kotlin.math.abs(dy) > kotlin.math.abs(ev.x - dragStartX)
                 if (!vertical) return false
+
+                if (quickOnly && kotlin.math.abs(dy) > touchSlop) {
+                    dragging = true
+                    stopSettling()
+                    return true
+                }
 
                 // Downward, on a row with more behind it: open it out. Taken here rather
                 // than on the row itself because the scroll view claims the gesture the
@@ -1033,7 +1053,7 @@ class WP81ActionCenter(
                         return true
                     }
                     dragging = true
-                    panel.animate().cancel()
+                    stopSettling()
                     return true
                 }
             }
@@ -1056,7 +1076,7 @@ class WP81ActionCenter(
         rowAt(y)?.takeIf { expandedKeys.contains(it.entry.key) }
 
     private fun rowAt(y: Float): Row? {
-        val onPanel = y - panel.translationY
+        val onPanel = y - panel.top
         if (onPanel < scroll.top || onPanel > scroll.bottom) return null
         val inList = onPanel - scroll.top + scroll.scrollY
         return rows.firstOrNull { inList >= it.view.top && inList <= it.view.bottom }
@@ -1077,7 +1097,7 @@ class WP81ActionCenter(
     private fun overNotifications(y: Float): Boolean {
         // Against the panel rather than against this view: a gesture can begin while the
         // panel is still on its way down, and the two are the same only once it has landed.
-        val onPanel = y - panel.translationY
+        val onPanel = y - panel.top
         if (onPanel < scroll.top || onPanel > scroll.bottom) return false
         // Where in the list that lands, allowing for how far it has been scrolled.
         return onPanel - scroll.top + scroll.scrollY <= rowsBottom()
@@ -1095,6 +1115,13 @@ class WP81ActionCenter(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(ev: MotionEvent): Boolean {
+        if (outside) {
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+                outside = false
+                if (ev.actionMasked == MotionEvent.ACTION_UP) close()
+            }
+            return true
+        }
         opening?.let { row ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_MOVE ->
@@ -1112,13 +1139,16 @@ class WP81ActionCenter(
         }
         if (!dragging) return super.onTouchEvent(ev)
         when (ev.actionMasked) {
-            // Upward only: the panel already fills the screen, so following a finger
-            // downward would only open a band of nothing above it.
-            MotionEvent.ACTION_MOVE -> panel.translationY = minOf(0f, ev.y - dragStartY)
+            MotionEvent.ACTION_MOVE -> setReveal((dragStartReveal + ev.y - dragStartY) / travel())
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 dragging = false
-                if (dragStartY - ev.y > dpf(CLOSE_TRAVEL_DP)) close()
-                else panel.animate().translationY(0f).setDuration(140).start()
+                val dy = ev.y - dragStartY
+                when {
+                    ev.actionMasked == MotionEvent.ACTION_CANCEL -> settleOpen()
+                    dy < -dpf(CLOSE_TRAVEL_DP) -> close()
+                    quickOnly && dy > dpf(CLOSE_TRAVEL_DP) -> expand()
+                    else -> settleOpen()
+                }
             }
         }
         return true
@@ -1139,12 +1169,7 @@ class WP81ActionCenter(
     fun open() {
         if (open) return
         prepare()
-        panel.translationY = -travel()
-        panel.animate()
-            .translationY(0f)
-            .setDuration(IN_MS)
-            .setInterpolator(DecelerateInterpolator(1.6f))
-            .start()
+        expand()
     }
 
     /**
@@ -1164,17 +1189,16 @@ class WP81ActionCenter(
         setMediaTicking(playing?.isPlaying == true)
         scroll.scrollTo(0, 0)
         visibility = VISIBLE
-        panel.animate().cancel()
-        // The close's listener is still on the animator and would fire on the next thing
-        // to end. It is guarded, but an animator carrying a listener for a state it is no
-        // longer in is one bug away from putting the panel away as it arrives.
-        panel.animate().setListener(null)
+        stopSettling()
+        setQuickMode(false)
+        setReveal(0f)
     }
 
     // ------------------------------------------------------------ pulled out by hand
 
     /** A drag on the strip above is carrying the panel rather than an animation. */
     private var pulling = false
+    private var pullStartHeight = 0f
 
     /**
      * Takes hold of the panel at the top of its travel, ready to be dragged down.
@@ -1185,16 +1209,16 @@ class WP81ActionCenter(
      * decides whether it stays.
      */
     fun beginPull() {
-        if (open) return
-        prepare()
+        if (open && !quickOnly) return
+        if (open) stopSettling() else prepare()
+        pullStartHeight = reveal * travel()
         pulling = true
-        panel.translationY = -travel()
     }
 
     /** Puts the panel at [travelled] pixels of finger, clamped to its own height. */
     fun pullTo(travelled: Float) {
         if (!pulling) return
-        panel.translationY = (travelled - travel()).coerceIn(-travel(), 0f)
+        setReveal((pullStartHeight + travelled) / travel())
     }
 
     /**
@@ -1204,19 +1228,21 @@ class WP81ActionCenter(
      * same place on a small screen as on a large one - and a short one, because somebody
      * who has dragged the bar a fifth of the way down has said what they wanted.
      */
-    fun endPull(travelled: Float) {
+    fun endPull(travelled: Float, speed: Float = 0f) {
         if (!pulling) return
         pulling = false
-        if (travelled > travel() * OPEN_COMMIT_FRACTION) {
-            panel.animate()
-                .translationY(0f)
-                .setDuration(IN_MS)
-                .setInterpolator(DecelerateInterpolator(1.6f))
-                .start()
-        } else {
-            // It never really opened, so this is not a close so much as a withdrawal - but
-            // it leaves by the same door and has the same tidying to do.
-            close()
+        val flingSpeed = dpf(700f)
+        val quick = quickHeight()
+        val distance = pullStartHeight + travelled
+        when {
+            speed < -flingSpeed -> close()
+            speed > flingSpeed && travelled > dpf(24f) -> expand()
+            distance > maxOf(quick + dpf(CLOSE_TRAVEL_DP), travel() * OPEN_COMMIT_FRACTION) -> expand()
+            distance >= quick * .70f -> {
+                setQuickMode(true)
+                settleOpen()
+            }
+            else -> close()
         }
     }
 
@@ -1235,24 +1261,67 @@ class WP81ActionCenter(
         opening?.endDrag(commit = false)
         opening = null
         dragging = false
-        panel.animate().cancel()
-        panel.animate()
-            .translationY(-travel())
-            .setDuration(OUT_MS)
-            .setInterpolator(AccelerateInterpolator(1.4f))
-            // A listener rather than withEndAction, which is not run when an animation is
-            // cancelled: a close cut short by anything at all must still leave the panel
-            // put away, or it stays on the screen - invisible, off the top edge, and over
-            // everything the shell draws.
-            .setListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    if (!open) {
-                        visibility = GONE
-                        onOpenChanged?.invoke(false)
-                    }
-                }
-            })
-            .start()
+        outside = false
+        animateReveal(0f, OUT_MS)
+    }
+
+    private fun quickHeight(): Float =
+        (quickRow.bottom.takeIf { it > 0 } ?: dp(5 + QUICK_HEIGHT_DP)).toFloat() + dp(GRABBER_DP)
+
+    private fun setQuickMode(quick: Boolean) {
+        quickOnly = quick
+        grabber.contentDescription = context.getString(if (quick) R.string.ac_expand else R.string.ac_close)
+        val importance = if (quick) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        commandsRow.importantForAccessibility = importance
+        miniPlayer.view.importantForAccessibility = importance
+        scroll.importantForAccessibility = importance
+    }
+
+    private fun expand() {
+        setQuickMode(false)
+        settleOpen()
+    }
+
+    private fun settleOpen() = animateReveal(if (quickOnly) (quickHeight() / travel()).coerceAtMost(1f) else 1f, IN_MS)
+
+    private fun stopSettling() {
+        val previous = settling
+        settling = null
+        previous?.cancel()
+    }
+
+    private fun animateReveal(target: Float, duration: Long) {
+        stopSettling()
+        val motion = ValueAnimator.ofFloat(reveal, target)
+        settling = motion
+        motion.duration = duration
+        motion.interpolator = if (target == 0f) AccelerateInterpolator(1.4f) else DecelerateInterpolator(1.6f)
+        motion.addUpdateListener { setReveal(it.animatedValue as Float) }
+        motion.doOnEnd {
+            if (settling !== motion) return@doOnEnd
+            settling = null
+            if (!open) {
+                visibility = GONE
+                onOpenChanged?.invoke(false)
+            } else if (quickOnly) {
+                setReveal(quickHeight() / travel())
+            }
+        }
+        motion.start()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        setReveal(if (quickOnly && settling == null && !dragging && !pulling && open) quickHeight() / travel() else reveal)
+    }
+
+    private fun setReveal(fraction: Float) {
+        reveal = fraction.coerceIn(0f, 1f)
+        // Keep the shortcut row under the status bar. Only the lower edge follows the finger.
+        val edge = (panel.height * reveal).roundToInt()
+        revealClip.set(0, 0, panel.width, edge)
+        panel.clipBounds = if (edge == panel.height) null else revealClip
+        grabber.translationY = (edge - panel.height).toFloat()
     }
 
     /**
@@ -1263,14 +1332,14 @@ class WP81ActionCenter(
      * still zero and a slide of zero pixels is a panel that simply appears.
      */
     private fun travel(): Float {
-        height.takeIf { it > 0 }?.let { return it.toFloat() }
+        (height - paddingTop - paddingBottom).takeIf { it > 0 }?.let { return it.toFloat() }
         // Never laid out: it has been GONE since it was built, and a GONE child is not
         // measured. Worked out from the shell instead, which has been - the display's own
         // height would be too long by the strip above and the panel would still be off the
         // screen with the finger at the bottom of it.
         val room = (parent as? View)?.height ?: resources.displayMetrics.heightPixels
         val margins = layoutParams as? MarginLayoutParams
-        return (room - (margins?.topMargin ?: 0) - (margins?.bottomMargin ?: 0))
+        return (room - paddingTop - paddingBottom - (margins?.topMargin ?: 0) - (margins?.bottomMargin ?: 0))
             .toFloat().coerceAtLeast(1f)
     }
 
@@ -1340,7 +1409,7 @@ class WP81ActionCenter(
      *
      * Signature-checked like the rest of the list would be, except that the signature of an
      * empty list is the same either way - so this clears it by hand, or the page would go
-     * on saying "no notifications" after access had been granted.
+     * on saying context.getString(R.string.ac_empty) after access had been granted.
      */
     fun setNotificationAccess(granted: Boolean) {
         if (granted == hasAccess) return
@@ -1397,8 +1466,8 @@ class WP81ActionCenter(
             // Nothing waiting, or nothing being passed on. The second is a thing the user
             // can fix and the first is not, so only the second is offered as a tap.
             emptyLine.text =
-                if (hasAccess) "no notifications"
-                else "notification access is off\n\ntap to let this launcher see them"
+                if (hasAccess) context.getString(R.string.ac_empty)
+                else context.getString(R.string.ac_access)
             emptyLine.isClickable = !hasAccess
             emptyLine.setOnClickListener(
                 if (hasAccess) null
@@ -1480,7 +1549,7 @@ class WP81ActionCenter(
             setPadding(0, dp(6), 0, 0)
         }
         val caption = TextView(context).apply {
-            text = "ongoing" + if (count > 1) "  ($count)" else ""
+            text = context.getString(R.string.ac_ongoing) + if (count > 1) "  ($count)" else ""
             textSize = BODY_SP
             typeface = font(R.font.segoeui_semilight)
             setTextColor(palette.foregroundSubtle)

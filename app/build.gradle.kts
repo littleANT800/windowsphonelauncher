@@ -24,7 +24,7 @@ android {
         applicationId = "rocks.gorjan.gokiwp"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
+        versionCode = 20
         versionName = "1.0.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -48,6 +48,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".zh"
+            versionNameSuffix = "-zh.18"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -96,6 +100,7 @@ dependencies {
     implementation(libs.androidx.navigation.fragment.ktx)
     implementation(libs.androidx.navigation.ui.ktx)
     implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("androidx.viewpager:viewpager:1.0.0")
     implementation("com.google.code.gson:gson:2.10.1")
     // Glide is gone with Clippy - the desktop agent was its only user. ExifInterface came
     // in behind it, and a picked photo still has to be turned the right way up, so it is

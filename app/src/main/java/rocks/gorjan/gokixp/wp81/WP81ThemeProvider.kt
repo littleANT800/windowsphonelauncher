@@ -30,7 +30,7 @@ import android.util.Log
  * gives the contract a name and keeps it out of the hands of anything that has not asked for
  * it in its manifest.
  *
- * **Live.** The cursor is registered against [CONTENT_URI] and [WP81Settings] notifies it on
+ * **Live.** The cursor is registered against the theme URI and [WP81Settings] notifies it on
  * every change, so a reader that keeps a `ContentObserver` sees the accent turn at the moment
  * the user taps it here rather than the next time it happens to look.
  */
@@ -66,7 +66,7 @@ class WP81ThemeProvider : ContentProvider() {
                     if (settings.isWP81Dark()) 1 else 0
                 )
             )
-            cursor.setNotificationUri(context.contentResolver, CONTENT_URI)
+            cursor.setNotificationUri(context.contentResolver, uri)
             cursor
         } catch (e: Exception) {
             // A reader that gets null treats it as "no phone theme to follow" and keeps its
@@ -77,7 +77,7 @@ class WP81ThemeProvider : ContentProvider() {
         }
     }
 
-    override fun getType(uri: Uri): String = "vnd.android.cursor.item/vnd.$AUTHORITY.theme"
+    override fun getType(uri: Uri): String = "vnd.android.cursor.item/vnd.${uri.authority}.theme"
 
     // Read-only. The accent is set on the phone, in Settings > theme, and nowhere else - an
     // app that could set it from outside would be an app that can repaint the Start screen.
@@ -87,18 +87,6 @@ class WP81ThemeProvider : ContentProvider() {
 
     companion object {
         private const val TAG = "WP81ThemeProvider"
-
-        /**
-         * Must track `applicationId` in build.gradle.kts, not the namespace.
-         *
-         * The two differ here: the sources say `rocks.gorjan.gokixp` because this app grew out
-         * of the desktop launcher, while the app it installs as is `rocks.gorjan.gokiwp`. An
-         * authority is resolved against the installed package, so it is the latter - and the
-         * manifest writes it as `${applicationId}.theme` for the same reason.
-         */
-        const val AUTHORITY = "rocks.gorjan.gokiwp.theme"
-
-        val CONTENT_URI: Uri = Uri.parse("content://$AUTHORITY/theme")
 
         /** The accent, as an ARGB int. One of [WP81Settings.WP81_ACCENTS]. */
         const val COLUMN_ACCENT = "accent"
@@ -124,7 +112,7 @@ class WP81ThemeProvider : ContentProvider() {
          */
         fun notifyChanged(context: Context) {
             try {
-                context.contentResolver.notifyChange(CONTENT_URI, null)
+                context.contentResolver.notifyChange(Uri.parse("content://${context.packageName}.theme/theme"), null)
             } catch (e: Exception) {
                 // Nobody is listening, or the resolver is gone with the process. Neither is
                 // worth failing a settings write over: the next reader queries and gets the

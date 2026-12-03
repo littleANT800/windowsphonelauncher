@@ -48,6 +48,7 @@
         <!-- The desktop launcher, so its migration provider can be reached. Named
              explicitly because package visibility hides it otherwise. -->
         <package android:name="rocks.gorjan.gokixp" />
+        <package android:name="com.android.systemui" />
         <provider android:authorities="rocks.gorjan.gokixp.migration" />
     </queries>
 
@@ -215,6 +216,7 @@
       being the launcher is what earns that, not this attribute.
     -->
     <application
+        android:name=".LauncherApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -223,6 +225,23 @@
         android:roundIcon="@mipmap/ic_launcher_wp8"
         android:supportsRtl="true"
         android:theme="@style/Base.Theme.GokiXP">
+        <activity
+            android:name=".wp81.GlobalActionCenterActivity"
+            android:documentLaunchMode="always"
+            android:exported="true"
+            android:permission="android.permission.STATUS_BAR"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="${applicationId}.actioncenter"
+            android:theme="@style/Theme.WPActionCenter">
+            <meta-data android:name="rocks.gorjan.gokiwp.PANEL_PULL" android:value="true" />
+        </activity>
+        <activity
+            android:name=".wp81.LockFaceActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="${applicationId}.lockface"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -698,11 +717,19 @@
             whether the background is Dark. See WP81ThemeProvider.
         -->
         <provider
+            android:name=".wp81.StartPreviewProvider"
+            android:authorities="${applicationId}.lockpreview"
+            android:exported="true"
+            android:permission="android.permission.STATUS_BAR_SERVICE" />
+
+        <provider
             android:name=".wp81.WP81ThemeProvider"
             android:authorities="${applicationId}.theme"
             android:exported="true"
             android:grantUriPermissions="false"
-            android:permission="${applicationId}.permission.READ_THEME" />
+            android:permission="${applicationId}.permission.READ_THEME">
+            <grant-uri-permission android:path="/theme" />
+        </provider>
 
         <!-- FileProvider for My Computer file sharing -->
         <provider

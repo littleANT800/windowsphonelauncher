@@ -40,6 +40,16 @@ class WP81Shell(
     private val iconProvider: MonochromeIconProvider
 ) : FrameLayout(context) {
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        StartPreviewProvider.start = java.lang.ref.WeakReference(this)
+    }
+
+    override fun onDetachedFromWindow() {
+        if (StartPreviewProvider.start.get() === this) StartPreviewProvider.start.clear()
+        super.onDetachedFromWindow()
+    }
+
     val navBar = WP81NavBar(context, palette)
 
     /**
@@ -119,6 +129,7 @@ class WP81Shell(
 
     /** 0 = Start screen, 1 = app list. */
     private var pageProgress = 0f
+    private var pageAnimator: ValueAnimator? = null
     private var dragging = false
     private var dragStartX = 0f
     private var dragStartY = 0f
@@ -587,7 +598,11 @@ class WP81Shell(
     fun closeSettings() {
         // The strip is set now rather than when the turn finishes: the keys belong to the
         // page the user is on their way to, not the one on its way out.
-        settingsTransition.playOut()
+        if (!settingsTransition.isOnScreen) return
+        if (!isOnAppList()) startScreen.prepareEntrance()
+        settingsTransition.playOut {
+            if (isOnStartPage()) startScreen.playEntrance()
+        }
         refreshNavMode()
     }
 
@@ -709,8 +724,10 @@ class WP81Shell(
     }
 
     private fun animateTo(target: Float, animated: Boolean) {
+        pageAnimator?.cancel()
+        pageAnimator = null
         if (!animated) { applyPageProgress(target); return }
-        ValueAnimator.ofFloat(pageProgress, target).apply {
+        pageAnimator = ValueAnimator.ofFloat(pageProgress, target).apply {
             duration = PAGE_MS
             interpolator = DecelerateInterpolator()
             addUpdateListener { applyPageProgress(it.animatedValue as Float) }
@@ -772,6 +789,8 @@ class WP81Shell(
                     kotlin.math.abs(dx) > kotlin.math.abs(dy)
                 ) {
                     dragging = true
+                    pageAnimator?.cancel()
+                    pageAnimator = null
                     // A drag off Start towards the list is somebody going to the list to
                     // type - so the list is made into a search now, while it is still off
                     // the edge of the screen, and slides in already being one. Laid out

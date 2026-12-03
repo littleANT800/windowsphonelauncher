@@ -358,7 +358,7 @@ class WP81StatusBar(
             android.view.MotionEvent.ACTION_UP,
             android.view.MotionEvent.ACTION_CANCEL -> if (pulling) {
                 pulling = false
-                onPullEnd?.invoke(ev.rawY - pullStartY)
+                onPullEnd?.invoke(if (ev.actionMasked == android.view.MotionEvent.ACTION_CANCEL) 0f else ev.rawY - pullStartY)
             }
         }
         return true

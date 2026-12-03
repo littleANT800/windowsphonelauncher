@@ -11,6 +11,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.util.Log
 import android.view.Gravity
 import android.view.View
@@ -78,6 +79,8 @@ class MetroFilesApp(
     private var palette: WP81Palette,
     /** Handing a file to whatever opens that kind of file. The shell decides, not this app. */
     private val onOpen: (File) -> Unit,
+    private val selectedTileAlbum: () -> File?,
+    private val onUseTileAlbum: (File) -> Unit,
     /** The shell's own toast: what it says when work finishes, and when it cannot be done. */
     private val onNotify: (String, String) -> Unit
 ) : WP81Program {
@@ -150,6 +153,7 @@ class MetroFilesApp(
      * browse is for.
      */
     private var album: File? = null
+    private var pickingTileAlbum = false
 
     /**
      * Which section is showing.
@@ -226,15 +230,19 @@ class MetroFilesApp(
         // the point of putting it there: it is the slowest of the moving layers, drifting a
         // fraction of the screen while the sections go by underneath, and that drift is
         // what says the app is one wide surface rather than three screens being swapped.
-        panorama.setTitle("files & photos")
-        panorama.addPage("recents", buildRecentsPage())
-        panorama.addPage("photos", buildPhotosPage())
-        panorama.addPage("browse", buildBrowsePage())
+        panorama.setTitle(context.getString(R.string.ui_files_photos))
+        panorama.addPage(context.getString(R.string.files_recent), buildRecentsPage())
+        panorama.addPage(context.getString(R.string.files_albums), buildPhotosPage())
+        panorama.addPage(context.getString(R.string.ui_browse), buildBrowsePage())
         // The strip belongs to whichever page is under it, and what each section can
         // offer differs - so it is put up again as the panorama settles.
         panorama.onPageSettled = { at ->
             val moved = at != page
             page = at
+            if (pickingTileAlbum && at != PAGE_PHOTOS) {
+                pickingTileAlbum = false
+                fillPhotos()
+            }
             // Select mode belongs to the listing it was started in, and swiping off that
             // listing is leaving it: a strip of commands about a selection no longer on
             // screen is a strip that gets used by mistake. The marks come off the page the
@@ -258,6 +266,8 @@ class MetroFilesApp(
         // looked at covers the app, and the prompt asking whether to delete it covers the
         // picture.
         viewer = PhotoViewer(
+            thumbnail = ::standInFor,
+            thumbnailView = ::thumbnailOnPage,
             context = context,
             palette = palette,
             onShare = { file -> share(listOf(file)) },
@@ -476,6 +486,18 @@ class MetroFilesApp(
         else -> null
     }
 
+    fun showAlbums(pickForTile: Boolean) {
+        viewer.hide()
+        if (dialog.isShowing()) dialog.dismiss()
+        shownBar?.closeMenu()
+        endSelecting(refresh = false)
+        album = null
+        pickingTileAlbum = pickForTile
+        photosScroller.scrollTo(0, 0)
+        panorama.goTo(PAGE_PHOTOS, animated = false)
+        fillPhotos()
+    }
+
     private fun openAlbum(dir: File) {
         album = dir
         endSelecting(refresh = false)
@@ -563,7 +585,8 @@ class MetroFilesApp(
         // The roots page and the wall of albums have nothing to say: their rows are the
         // places you could go, which is the whole of where you are.
         sayWhere(pathLine, PAGE_BROWSE, current?.let { trailTo(it) } ?: "")
-        sayWhere(photosLine, PAGE_PHOTOS, album?.let { trailTo(it) } ?: "")
+        sayWhere(photosLine, PAGE_PHOTOS, if (pickingTileAlbum) context.getString(R.string.photo_album_pick_hint)
+            else album?.let { trailTo(it) } ?: "")
         sayWhere(recentsLine, PAGE_RECENTS, "")
     }
 
@@ -853,6 +876,14 @@ class MetroFilesApp(
                 rank = cameraRank(here)
             ))
         }
+        // The recents walk has a time budget. Indexed albums can also live deeper in storage.
+        val found = walls.mapTo(mutableSetOf()) { it.dir }
+        for (dir in indexedAlbumDirs()) {
+            if (dir in found) continue
+            val shots = picturesIn(dir)
+            if (shots.isNotEmpty()) walls.add(Album(dir, labelOf(dir), shots.first().lastModified(),
+                shots.size, shots.take(MOSAIC_MAX), cameraRank(dir)))
+        }
         // The trail is worked out for the survivors only. It is string work per file, and
         // all but sixty of them were about to be thrown away.
         return Sweep(
@@ -862,6 +893,25 @@ class MetroFilesApp(
             // saved, at the top of the wall.
             walls.sortedWith(compareBy<Album> { it.rank }.thenByDescending { it.newest })
         )
+    }
+
+    private fun indexedAlbumDirs(): Set<File> {
+        val dirs = mutableSetOf<File>()
+        try {
+            context.contentResolver.query(MediaStore.Files.getContentUri("external"),
+                arrayOf(MediaStore.MediaColumns.DATA), "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)",
+                arrayOf(MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
+                    MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString()), null)?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val path = cursor.getString(0) ?: continue
+                    if (!showHidden && "/." in path) continue
+                    File(path).parentFile?.let(dirs::add)
+                }
+            }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Media index unavailable", e)
+        }
+        return dirs
     }
 
     /**
@@ -1047,8 +1097,9 @@ class MetroFilesApp(
         }
         val gap = dp(TILE_GAP_DP)
         val side = cellSide(ALBUM_COLUMNS, gap)
+        val selected = selectedTileAlbum()
         for (row in albums.chunked(ALBUM_COLUMNS)) {
-            layGrid(row, ALBUM_COLUMNS, gap) { a, strip -> albumTile(a, strip, side) }
+            layGrid(row, ALBUM_COLUMNS, gap) { a, strip -> albumTile(a, strip, side, selected == a.dir) }
         }
     }
 
@@ -1157,7 +1208,7 @@ class MetroFilesApp(
      * whatever square fills completely - nine, four, one - so a folder holding three
      * photographs shows three large ones rather than three in the corner of an empty grid.
      */
-    private fun albumTile(a: Album, strip: LinearLayout, side: Int): View {
+    private fun albumTile(a: Album, strip: LinearLayout, side: Int, usedForTile: Boolean): View {
         val tile = Square(context)
 
         val lattice = latticeFor(a.shots.size)
@@ -1178,12 +1229,22 @@ class MetroFilesApp(
             mosaic.addView(line, LinearLayout.LayoutParams(MATCH, 0, 1f))
         }
         tile.addView(mosaic, FrameLayout.LayoutParams(MATCH, MATCH))
-        tile.addView(namePlate(a), FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+        tile.addView(namePlate(a, usedForTile), FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
         tileMarks(tile, a.dir, resting = Color.TRANSPARENT)
 
         tile.isClickable = true
-        tile.setOnClickListener { if (selecting) toggle(a.dir) else openAlbum(a.dir) }
-        tile.setOnLongClickListener { hold(a.dir) }
+        tile.setOnClickListener {
+            when {
+                pickingTileAlbum -> {
+                    pickingTileAlbum = false
+                    onUseTileAlbum(a.dir)
+                    redraw()
+                }
+                selecting -> toggle(a.dir)
+                else -> openAlbum(a.dir)
+            }
+        }
+        if (!pickingTileAlbum) tile.setOnLongClickListener { hold(a.dir) }
         TiltEffect.apply(tile)
         return tile
     }
@@ -1211,7 +1272,7 @@ class MetroFilesApp(
      * White rather than the theme's ink for the same reason the clip mark is - what is
      * behind it is a photograph, and a photograph has no theme.
      */
-    private fun namePlate(a: Album): View {
+    private fun namePlate(a: Album, usedForTile: Boolean): View {
         val plate = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable(
@@ -1230,7 +1291,12 @@ class MetroFilesApp(
             ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
         }, wide())
         plate.addView(TextView(context).apply {
-            text = if (a.count == 1) "1 picture" else "${a.count} pictures"
+            text = when {
+                pickingTileAlbum -> trailTo(a.dir)
+                else -> context.resources.getQuantityString(R.plurals.files_media_count, a.count, a.count)
+            }
+            if (usedForTile) text = context.getString(R.string.photo_album_marked, text)
+            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
             typeface = font(R.font.segoeui_regular)
             textSize = 12f
             setTextColor(SUBTLE_ON_PICTURE)
@@ -1249,7 +1315,10 @@ class MetroFilesApp(
      * swipe away and is the section for reading about files.
      */
     private fun photoCell(shot: File, strip: LinearLayout, side: Int): View {
-        val square = Square(context).apply { setBackgroundColor(emptyCell()) }
+        val square = Square(context).apply {
+            tag = shot
+            setBackgroundColor(emptyCell())
+        }
         pictureIn(square, shot, strip, side, playDp = PLAY_ON_PHOTO_DP)
         // After the picture, so the mark stays on top of it however late it arrives.
         tileMarks(square, shot, resting = emptyCell())
@@ -1570,7 +1639,7 @@ class MetroFilesApp(
     private fun iconSlot(row: View, entry: File, within: ScrollView): View {
         val mark = glyph(iconFor(entry))
         val kind = FileThumbnails.kindOf(entry) ?: return mark
-        val slot = FrameLayout(context)
+        val slot = FrameLayout(context).apply { tag = entry }
         slot.addView(mark, FrameLayout.LayoutParams(MATCH, MATCH))
         val size = dp(ICON_DP * DECODE_OVER)
         val waiting = Pending(row, slot, mark, entry, kind, within, size, PLAY_DP)
@@ -1782,7 +1851,7 @@ class MetroFilesApp(
         // buttons, and its two rows run to the foot of the page instead of stopping above
         // a black band with nothing on it. The padding is the panorama's because it is
         // what holds the pages.
-        if (!selecting && page == PAGE_BROWSE && current == null) {
+        if (pickingTileAlbum || (!selecting && page == PAGE_BROWSE && current == null)) {
             panorama.setPadding(dp(PAGE_MARGIN_DP), 0, 0, 0)
             return
         }
@@ -1820,6 +1889,17 @@ class MetroFilesApp(
 
         bar.menu = {
             buildList {
+                if (page == PAGE_PHOTOS) {
+                    val inside = album
+                    if (inside == null) {
+                        add(MetroAppBar.Item(context.getString(R.string.photo_folder_choose)) { showAlbums(true) })
+                    } else {
+                        add(MetroAppBar.Item(context.getString(R.string.photo_album_use)) {
+                            onUseTileAlbum(inside)
+                            fillPhotos()
+                        })
+                    }
+                }
                 // Only browse is sorted. The other two pages are an order rather than a
                 // list that has been put into one - recents is what is newest and an album
                 // is a chronology - so a sort command there would be a command with
@@ -2062,30 +2142,20 @@ class MetroFilesApp(
 
     // ------------------------------------------------------------------------- commands
 
-    /**
-     * A file tapped, wherever it was tapped.
-     *
-     * Everything goes out to the phone except a picture, which opens here. See
-     * [PhotoViewer] for why that one is the exception - and why it is the exception in
-     * every section rather than only on the photos page. The same JPEG found by browsing
-     * to it, by seeing it near the top of recents and by tapping it on a wall of them is
-     * one file, and an app that opened it three different ways depending on which door it
-     * came through would be three apps.
-     *
-     * A clip is not a picture for this purpose. A viewer that showed the first frame of a
-     * video and called that opening it would be worse than the chooser it replaced, and
-     * playing one is a program this app has no business being.
-     */
+    /** Open media in the same order as the current grid or file listing. */
     private fun openFile(file: File) {
         if (!file.canRead()) {
             onNotify("Files", "${file.name} cannot be opened")
             return
         }
-        if (FileThumbnails.kindOf(file) == FileThumbnails.Kind.IMAGE) {
-            viewer.show(file, standInFor(file))
-            return
+        if (isPicture(file)) {
+            val entries = picks[page].keys
+            val media = if (page == PAGE_PHOTOS && album != null) entries.toList()
+                else entries.filter(::isPicture)
+            viewer.show(file, media)
+        } else {
+            onOpen(file)
         }
-        onOpen(file)
     }
 
     /**
@@ -2099,6 +2169,15 @@ class MetroFilesApp(
     private fun standInFor(file: File): Bitmap? =
         FileThumbnails.held(file, cellSide(PHOTO_COLUMNS, dp(PHOTO_GAP_DP)))
             ?: FileThumbnails.held(file, dp(ICON_DP * DECODE_OVER))
+
+    private fun thumbnailOnPage(file: File): View? {
+        val list = when (page) {
+            PAGE_PHOTOS -> photosScroller
+            PAGE_RECENTS -> recentsScroller
+            else -> scroller
+        }
+        return list.findViewWithTag<View>(file)
+    }
 
     private fun askForNewFolder() {
         val here = folderHere() ?: return

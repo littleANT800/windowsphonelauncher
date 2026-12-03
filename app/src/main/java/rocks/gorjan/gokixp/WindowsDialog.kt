@@ -59,6 +59,7 @@ class WindowsDialog @JvmOverloads constructor(
     // Taskbar
 
     // Minimized state
+    internal val pageTransition = rocks.gorjan.gokixp.wp81.MetroPageTransition(this)
     private var isMinimized = false
 
     // Borderless state
@@ -1176,11 +1177,8 @@ class WindowsDialog @JvmOverloads constructor(
     fun minimize() {
         if (!isMinimized) {
             isMinimized = true
-            windowFrame.visibility = View.GONE
+            pageTransition.playOut { windowManager?.notifyWindowVisibilityChanged() }
             onMinimizeListener?.invoke()
-            // Whatever is drawn behind windows needs to know one has gone off screen; the
-            // count only ever changed when a window opened or closed.
-            windowManager?.notifyWindowVisibilityChanged()
         }
     }
 
@@ -1190,7 +1188,7 @@ class WindowsDialog @JvmOverloads constructor(
     fun restore() {
         if (isMinimized) {
             isMinimized = false
-            windowFrame.visibility = View.VISIBLE
+            pageTransition.playIn()
             windowManager?.bringToFront(this)
             windowManager?.notifyWindowVisibilityChanged()
         }

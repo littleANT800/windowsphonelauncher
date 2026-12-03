@@ -82,7 +82,7 @@ class AppListView(
      */
     var onSearchWeb: ((String) -> Unit)? = null
 
-    override val searchHint: String get() = "search apps"
+    override val searchHint: String get() = context.getString(R.string.ui_search_apps)
 
     /**
      * Whether the apps the user has put away are on show.
@@ -137,7 +137,11 @@ class AppListView(
         queued.clear()
         swept = false
         batch++
-        allApps = apps.sortedBy { it.name.lowercase() }
+        sortKeys.clear()
+        apps.forEach { sortKeys.getOrPut(it.name) { Pinyin.sortKey(it.name) } }
+        allApps = apps.sortedWith(compareBy(
+            { letterOf(it) }, { sortKeys.getValue(it.name) }, { it.name }
+        ))
         hiddenPackages = hidden
         // Every name folded once here, rather than once per app per letter typed: the
         // search reads all of them, and reads them again the moment the next key goes
@@ -176,6 +180,7 @@ class AppListView(
     private val glyphs = mutableMapOf<String, MonochromeIconProvider.Glyph?>()
 
     /** Each app's name in lower case, keyed by package. Filled by [setApps]. */
+    private val sortKeys = mutableMapOf<String, String>()
     private val lowered = mutableMapOf<String, String>()
 
     /**
@@ -338,7 +343,7 @@ class AppListView(
         }
     }
 
-    override fun letterOf(item: AppInfo): Char = bucketOf(item.name)
+    override fun letterOf(item: AppInfo): Char = bucketOf(sortKeys[item.name] ?: item.name)
 
     override fun matches(item: AppInfo, query: String): Boolean =
         (lowered[item.packageName] ?: item.name.lowercase()).contains(query)
