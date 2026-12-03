@@ -129,7 +129,9 @@
     <string name="ui_incoming">incoming</string>
     <string name="ui_missed">missed</string>
     <string name="ui_clear_call_history_message">This clears every call from the phone\'s history, not just the ones shown here.</string>
-    <string name="ui_local_build_updates">This build is updated manually.</string>
+    <string name="ui_update_available">A new version (%1$s) is available. Tap to download.</string>
+    <string name="ui_update_current">You are up to date.</string>
+    <string name="ui_update_failed">Could not check for updates right now.</string>
     <string name="lock_face">Lock screen on wake</string>
     <string name="lock_preview">Preview lock screen</string>
     <string name="lock_swipe">Swipe up to unlock</string>

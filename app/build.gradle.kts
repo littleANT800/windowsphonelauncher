@@ -21,11 +21,11 @@ android {
         // launcher, so both can be installed at once. That is not a nicety - the
         // migration handoff reads the old app's saved Start screen while it is still
         // there, so they have to coexist.
-        applicationId = "rocks.gorjan.gokiwp"
+        applicationId = "rocks.gorjan.gokiwp.zh"
         minSdk = 29
         targetSdk = 36
-        versionCode = 20
-        versionName = "1.0.4"
+        versionCode = 21
+        versionName = "1.0.4-zh.19"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -48,10 +48,6 @@ android {
     }
 
     buildTypes {
-        debug {
-            applicationIdSuffix = ".zh"
-            versionNameSuffix = "-zh.18"
-        }
         release {
             isMinifyEnabled = false
             proguardFiles(

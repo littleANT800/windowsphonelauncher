@@ -764,7 +764,7 @@ class MainActivity : AppCompatActivity(), AppChangeListener {
          * app with a different application id, so it would install alongside rather than
          * over, and the person would end up with two launchers and no update.
          */
-        const val GITHUB_REPO = "jovanovski/windowsphonelauncher"
+        const val GITHUB_REPO = "littleANT800/windowsphonelauncher"
 
         /** Which of [RETIRED_SYSTEM_APPS] have already been swept out of the user's arrangement. */
         private const val KEY_RETIRED_APPS_PURGED = "retired_system_apps_purged"
@@ -11591,11 +11591,6 @@ class MainActivity : AppCompatActivity(), AppChangeListener {
      * that asked can stop saying it is asking.
      */
     private fun checkForUpdates(manualCheck: Boolean = false, onDone: (() -> Unit)? = null) {
-        if (packageName.endsWith(".zh")) {
-            if (manualCheck) showNotification(getString(R.string.ui_about), getString(R.string.ui_local_build_updates))
-            onDone?.invoke()
-            return
-        }
         Thread {
             try {
                 val apiUrl = URL("https://api.github.com/repos/$GITHUB_REPO/releases/latest")
@@ -11604,9 +11599,13 @@ class MainActivity : AppCompatActivity(), AppChangeListener {
                 connection.connectTimeout = 10000
                 connection.readTimeout = 10000
 
-                if (connection.responseCode == 200) {
-                    val response = connection.inputStream.bufferedReader().use { it.readText() }
-                    connection.disconnect()
+                val status = connection.responseCode
+                if (status == HttpURLConnection.HTTP_OK) {
+                    val response = try {
+                        connection.inputStream.bufferedReader().use { it.readText() }
+                    } finally {
+                        connection.disconnect()
+                    }
 
                     val gson = Gson()
                     val release = gson.fromJson(response, com.google.gson.JsonObject::class.java)
@@ -11623,7 +11622,12 @@ class MainActivity : AppCompatActivity(), AppChangeListener {
                         return@Thread
                     }
 
-                    val downloadUrl = release.get("html_url")?.asString ?: ""
+                    val apkName = "Windows-Phone-Launcher-${latestTag.removePrefix("v")}.apk"
+                    val apk = release.getAsJsonArray("assets")?.firstOrNull {
+                        it.asJsonObject.get("name")?.asString == apkName
+                    }
+                    val downloadUrl = apk?.asJsonObject?.get("browser_download_url")?.asString
+                        ?: release.get("html_url").asString
 
                     // Current app versionName (like "1.6" or "v1.6")
                     val currentVersionName = try {
@@ -11665,7 +11669,7 @@ class MainActivity : AppCompatActivity(), AppChangeListener {
                             if (manualCheck || due) {
                                 showNotification(
                                     "Windows Update",
-                                    "A new version ($latestTag) is available. Tap to download.",
+                                    getString(R.string.ui_update_available, latestTag),
                                     // Stays up until it is dealt with. This one is asking
                                     // for a download rather than reporting something that
                                     // already happened, and a band that retracts on its own
@@ -11690,7 +11694,7 @@ class MainActivity : AppCompatActivity(), AppChangeListener {
                     }
                 } else {
                     connection.disconnect()
-                    Log.w("MainActivity", "GitHub API failed: ${connection.responseCode}")
+                    Log.w("MainActivity", "GitHub API failed: $status")
                     if (manualCheck) runOnUiThread { showUpdateCheckFailedNotice() }
                 }
             } catch (e: Exception) {
@@ -11704,11 +11708,11 @@ class MainActivity : AppCompatActivity(), AppChangeListener {
 
     /** The band that answers a check nobody needed to make. See [checkForUpdates]. */
     private fun showNoUpdateNotice() =
-        showNotification("Windows Update", "You are up to date, no new version available")
+        showNotification("Windows Update", getString(R.string.ui_update_current))
 
     /** The band for a check that never got an answer out of GitHub. See [checkForUpdates]. */
     private fun showUpdateCheckFailedNotice() =
-        showNotification("Windows Update", "Could not check for updates right now")
+        showNotification("Windows Update", getString(R.string.ui_update_failed))
 
     /**
      * Whether the band should announce [version] now, and notes it down when it says yes.

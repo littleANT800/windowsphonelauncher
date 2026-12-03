@@ -134,7 +134,9 @@
     <string name="ui_incoming">已接</string>
     <string name="ui_missed">未接</string>
     <string name="ui_clear_call_history_message">这会清除此手机上的全部通话记录。</string>
-    <string name="ui_local_build_updates">此测试版需手动更新。</string>
+    <string name="ui_update_available">发现新版本 %1$s，点此下载。</string>
+    <string name="ui_update_current">已是最新版本。</string>
+    <string name="ui_update_failed">暂时无法检查更新。</string>
     <string name="lock_face">亮屏时显示磁贴锁屏</string>
     <string name="lock_preview">预览锁屏</string>
     <string name="lock_swipe">向上轻扫以解锁</string>
