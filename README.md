@@ -8,7 +8,7 @@
 
 | 组件 | APK | 适用范围 |
 | --- | --- | --- |
-| Windows Phone 中文桌面 | [下载桌面 1.0.4-zh.19](https://github.com/littleANT800/windowsphonelauncher/releases/download/v1.0.4-zh.19/Windows-Phone-Launcher-1.0.4-zh.19.apk) | Android 10 及以上，可独立使用 |
+| Windows Phone 中文桌面 | [下载桌面 1.0.4-zh.20](https://github.com/littleANT800/windowsphonelauncher/releases/download/v1.0.4-zh.20/Windows-Phone-Launcher-1.0.4-zh.20.apk) | Android 10 及以上，可独立使用 |
 | ColorOS 配套模块（可选） | [下载模块 0.14](https://github.com/littleANT800/wp-coloros-module/releases/download/v0.14/WP-Navigation-Turnstile-0.14-ColorOS17.apk) | 为状态栏、三键导航和系统转场添加 WP 样式 |
 
 模块已在一加 Ace 6（PLQ110 国行）的 ColorOS 17.0.0.104 上验证。安装模块后，在 LSPosed 中勾选「系统桌面」和「系统界面」。完整系统版本、作用域包名和启用步骤见[模块 0.14 安装说明](https://github.com/littleANT800/wp-coloros-module/releases/tag/v0.14)。

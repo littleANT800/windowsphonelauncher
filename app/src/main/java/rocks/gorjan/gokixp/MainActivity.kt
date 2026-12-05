@@ -6764,6 +6764,13 @@ class MainActivity : AppCompatActivity(), AppChangeListener {
      * pass took the user out of edit mode within two seconds of entering it, every time.
      * setNotifications updates the counts on the tiles that are already there.
      */
+    internal fun onSmallIconChanged(packageName: String) {
+        val shell = wp81Shell ?: return
+        wp81IconProvider.invalidate(packageName)
+        shell.appList.invalidateGlyph(packageName)
+        wp81TileSurfaces().forEach { it.refreshGlyph(packageName, ::wp81GlyphFor) }
+    }
+
     fun updateNotificationDots() {
         refreshWP81Notifications()
     }

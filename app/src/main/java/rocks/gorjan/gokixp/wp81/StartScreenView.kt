@@ -602,6 +602,10 @@ class StartScreenView(
         forEachTileView { if (it.tile.packageName == packageName) it.setGlyph(glyph) }
     }
 
+    internal fun refreshGlyph(packageName: String, resolve: (Tile) -> MonochromeIconProvider.Glyph?) {
+        forEachTileView { if (it.tile.packageName == packageName) it.setGlyph(resolve(it.tile)) }
+    }
+
     private fun buildTileView(
         tile: Tile,
         glyphs: (Tile) -> MonochromeIconProvider.Glyph?

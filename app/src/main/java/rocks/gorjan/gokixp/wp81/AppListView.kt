@@ -16,6 +16,7 @@ import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.res.ResourcesCompat
 import androidx.recyclerview.widget.RecyclerView
+import rocks.gorjan.gokixp.NotificationListenerService
 import rocks.gorjan.gokixp.AppInfo
 import rocks.gorjan.gokixp.R
 import java.util.concurrent.Executors
@@ -249,6 +250,7 @@ class AppListView(
         queued.remove(next.packageName)
         resolving = true
         val asked = batch
+        val source = NotificationListenerService.smallIconSource(next.packageName)
         resolver.execute {
             val glyph = try {
                 resolveGlyph(next)
@@ -256,15 +258,9 @@ class AppListView(
                 Log.w(TAG, "Could not resolve artwork for ${next.packageName}", e)
                 null
             }
-            // The ink box is measured here too, on the thread that can afford it: the row
-            // asks for it the moment it has a glyph to place, and measuring it means
-            // rasterising the artwork all over again. See [placeGlyph].
-            (glyph as? MonochromeIconProvider.Glyph.Monochrome)?.let {
-                iconProvider.inkFor("ink:${next.packageName}", it.drawable)
-            }
             main.post {
                 resolving = false
-                if (asked == batch) {
+                if (asked == batch && source === NotificationListenerService.smallIconSource(next.packageName)) {
                     glyphs[next.packageName] = glyph
                     holders.forEach { it.glyphArrived(next.packageName) }
                 }
@@ -273,12 +269,17 @@ class AppListView(
         }
     }
 
+    internal fun invalidateGlyph(packageName: String) {
+        glyphs.remove(packageName)
+        holders.forEach { it.glyphArrived(packageName) }
+    }
+
     private fun resolveGlyph(app: AppInfo): MonochromeIconProvider.Glyph? {
         customGlyph?.invoke(app)?.let { return it }
         metroGlyph?.invoke(app)?.let { res ->
             val drawable = AppCompatResources.getDrawable(context, res) ?: return null
             return MonochromeIconProvider.Glyph.Monochrome(
-                drawable, iconProvider.ratioFor("res:$res", drawable))
+                drawable, iconProvider.ratioFor("res:$res", drawable), iconProvider.inkFor("res:$res", drawable))
         }
         return iconProvider.glyphFor(app.packageName, ownCopyOf(app.icon))
     }
@@ -315,11 +316,8 @@ class AppListView(
     private fun placeGlyph(
         view: ImageView,
         drawable: android.graphics.drawable.Drawable,
-        packageName: String
+        ink: android.graphics.RectF?
     ) {
-        // Keyed by package, which is what the provider forgets by when an app's artwork
-        // changes - and what this list resolves one glyph per, so the two stay in step.
-        val ink = iconProvider.inkFor("ink:$packageName", drawable)
         val canvasW = drawable.intrinsicWidth.toFloat()
         val canvasH = drawable.intrinsicHeight.toFloat()
         // Artwork that drew nothing, or that will not say how large it is: an ImageView
@@ -465,7 +463,7 @@ class AppListView(
                     icon.setImageDrawable(glyph.drawable)
                     icon.imageTintList = ColorStateList.valueOf(palette.onAccent())
                     icon.setBackgroundColor(palette.accent)
-                    placeGlyph(icon, glyph.drawable, item.packageName)
+                    placeGlyph(icon, glyph.drawable, glyph.ink)
                 }
                 is MonochromeIconProvider.Glyph.FullColor ->
                     if (glyph.chosen) drawOnAccent(glyph.drawable)

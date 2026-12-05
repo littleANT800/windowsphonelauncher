@@ -1,5 +1,6 @@
 package rocks.gorjan.gokixp
 
+import android.graphics.drawable.Icon
 import android.app.NotificationManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.NotificationListenerService.Ranking
@@ -149,7 +150,12 @@ class NotificationListenerService : NotificationListenerService() {
          * main thread while it is doing so. See AppListView.
          */
         private val smallIcons =
-            java.util.concurrent.ConcurrentHashMap<String, android.graphics.drawable.Icon>()
+            java.util.concurrent.ConcurrentHashMap<String, Icon>()
+
+        internal fun smallIconSource(pkg: String): Icon? = smallIcons[pkg]
+
+        // Notification callbacks and view attachment both run on the main thread.
+        internal val smallIconListeners = mutableSetOf<(String) -> Unit>()
 
         /**
          * Live notification text per package, for the Windows Phone 8.1 tiles.
@@ -308,6 +314,17 @@ class NotificationListenerService : NotificationListenerService() {
         activeNotificationPackages.clear()
     }
     
+    private fun rememberSmallIcon(sbn: StatusBarNotification) {
+        val pkg = sbn.packageName
+        val icon = sbn.notification.smallIcon ?: return
+        val old = smallIcons[pkg]
+        if (old === icon || (old?.type == Icon.TYPE_RESOURCE && icon.type == Icon.TYPE_RESOURCE &&
+                old.resPackage == icon.resPackage && old.resId == icon.resId)) return
+        smallIcons[pkg] = icon
+        MainActivity.getInstance()?.onSmallIconChanged(pkg)
+        smallIconListeners.toList().forEach { it(pkg) }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         super.onNotificationPosted(sbn)
 
@@ -317,7 +334,7 @@ class NotificationListenerService : NotificationListenerService() {
         // notification, including ongoing and silent ones that are filtered out below -
         // we want the artwork regardless of whether the notification itself counts.
         try {
-            sbn.notification.smallIcon?.let { smallIcons[packageName] = it }
+            rememberSmallIcon(sbn)
         } catch (e: Exception) {
             Log.w(TAG, "Could not read small icon for $packageName", e)
         }
@@ -398,8 +415,10 @@ class NotificationListenerService : NotificationListenerService() {
 
             val notifications = getActiveNotifications()
 
+            for (notification in notifications.groupBy { it.packageName }.values) {
+                notification.maxByOrNull { it.postTime }?.let(::rememberSmallIcon)
+            }
             for (notification in notifications) {
-                val isOngoing = notification.notification.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0
                 val shouldShow = shouldShowNotification(notification)
 
                 if (shouldShow) {

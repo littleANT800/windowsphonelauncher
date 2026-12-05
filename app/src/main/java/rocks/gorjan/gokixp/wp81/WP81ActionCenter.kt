@@ -850,7 +850,22 @@ class WP81ActionCenter(
         if (on) postDelayed(mediaTick, MEDIA_TICK_MS)
     }
 
+    private val onSmallIconChanged: (String) -> Unit = { pkg ->
+        if (marks.containsKey(pkg)) {
+            marks.remove(pkg)
+            iconProvider.invalidate(pkg)
+            refreshDrawnMarks()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        NotificationListenerService.smallIconListeners.add(onSmallIconChanged)
+        invalidateApps()
+    }
+
     override fun onDetachedFromWindow() {
+        NotificationListenerService.smallIconListeners.remove(onSmallIconChanged)
         super.onDetachedFromWindow()
         removeCallbacks(mediaTick)
     }
@@ -2115,6 +2130,10 @@ class WP81ActionCenter(
      */
     fun invalidateApps() {
         marks.clear()
+        refreshDrawnMarks()
+    }
+
+    private fun refreshDrawnMarks() {
         miniPlayer.bind(playing)
         onMarkedAppsChanged?.invoke(markedForStrip)
         drawnSignature = null

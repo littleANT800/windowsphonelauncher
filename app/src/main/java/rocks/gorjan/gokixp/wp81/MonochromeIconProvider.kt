@@ -109,13 +109,15 @@ class MonochromeIconProvider(private val context: Context) {
                 ink = inkFor("pack:$packageName", it),
             )
         }
-        monochromeLayer(packageName)?.let {
-            return Glyph.Monochrome(
-                it, ratioFor("mono:$packageName", it), inkFor("mono:$packageName", it))
+        monochromeLayer(packageName)?.let { candidate ->
+            usableGlyph(candidate, measurementFor("mono:$packageName", candidate))?.let { return it }
         }
-        NotificationListenerService.getSmallIcon(context, packageName)?.let {
-            return Glyph.Monochrome(
-                it, ratioFor("notif:$packageName", it), inkFor("notif:$packageName", it))
+        NotificationListenerService.getSmallIcon(context, packageName)?.let { candidate ->
+            // One package can post different artwork for different kinds of notification.
+            val mark = if (candidate is AdaptiveIconDrawable) {
+                if (Build.VERSION.SDK_INT >= 33) candidate.monochrome else null
+            } else candidate
+            if (mark != null) usableGlyph(mark, measure(mark))?.let { return it }
         }
         return fallback?.let {
             Glyph.FullColor(
@@ -123,8 +125,15 @@ class MonochromeIconProvider(private val context: Context) {
         }
     }
 
+    private fun usableGlyph(drawable: Drawable, measurement: Measurement?): Glyph.Monochrome? {
+        if (measurement == null || !measurement.tintable) return null
+        return Glyph.Monochrome(drawable, ratioOf(measurement.ink, drawable), measurement.ink)
+    }
+
+    private data class Measurement(val ink: RectF, val tintable: Boolean)
+
     private val ratioCache = mutableMapOf<String, Float>()
-    private val inkCache = mutableMapOf<String, RectF?>()
+    private val inkCache = mutableMapOf<String, Measurement?>()
 
     /**
      * Guards the two caches, which are asked from more than one thread: the app list
@@ -182,11 +191,13 @@ class MonochromeIconProvider(private val context: Context) {
      * Cached [measureInk]. Null is a real answer - artwork that drew nothing - and is
      * cached as one, so a blank drawable is not rasterised again on every bind.
      */
-    fun inkFor(key: String, drawable: Drawable): RectF? {
+    fun inkFor(key: String, drawable: Drawable): RectF? = measurementFor(key, drawable)?.ink
+
+    private fun measurementFor(key: String, drawable: Drawable): Measurement? {
         synchronized(lock) { if (inkCache.containsKey(key)) return inkCache[key] }
-        val ink = measureInk(drawable)
-        synchronized(lock) { inkCache[key] = ink }
-        return ink
+        val measurement = measure(drawable)
+        synchronized(lock) { inkCache[key] = measurement }
+        return measurement
     }
 
     /**
@@ -313,7 +324,9 @@ class MonochromeIconProvider(private val context: Context) {
          * is not always centred in what padding it has, and neither of those can be
          * corrected for by scaling alone. Rasterises, so cache it - see [inkFor].
          */
-        fun measureInk(drawable: Drawable): RectF? {
+        fun measureInk(drawable: Drawable): RectF? = measure(drawable)?.ink
+
+        private fun measure(drawable: Drawable): Measurement? {
             return try {
                 val (iw, ih) = canvasOf(drawable)
                 val scale = minOf(1f, PROBE_MAX_PX / maxOf(iw, ih))
@@ -322,33 +335,23 @@ class MonochromeIconProvider(private val context: Context) {
 
                 val bmp = Bitmap.createBitmap(boxW, boxH, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(bmp)
-                drawable.setBounds(0, 0, boxW, boxH)
-                drawable.draw(canvas)
-
+                val originalBounds = drawable.copyBounds()
                 val pixels = IntArray(boxW * boxH)
-                bmp.getPixels(pixels, 0, boxW, 0, 0, boxW, boxH)
-                bmp.recycle()
-
-                var left = boxW; var top = boxH; var right = -1; var bottom = -1
-                for (y in 0 until boxH) {
-                    for (x in 0 until boxW) {
-                        // 8 of 255 ignores anti-aliased fringes and near-transparent glows.
-                        if ((pixels[y * boxW + x] ushr 24) > 8) {
-                            if (x < left) left = x
-                            if (x > right) right = x
-                            if (y < top) top = y
-                            if (y > bottom) bottom = y
-                        }
-                    }
+                try {
+                    drawable.setBounds(0, 0, boxW, boxH)
+                    drawable.draw(canvas)
+                    bmp.getPixels(pixels, 0, boxW, 0, 0, boxW, boxH)
+                } finally {
+                    drawable.bounds = originalBounds
+                    bmp.recycle()
                 }
-                if (right < left || bottom < top) return null
 
-                RectF(
-                    left / boxW.toFloat(),
-                    top / boxH.toFloat(),
-                    (right + 1) / boxW.toFloat(),
-                    (bottom + 1) / boxH.toFloat()
+                val mask = GlyphMask.inspect(pixels, boxW, boxH) ?: return null
+                val ink = RectF(
+                    mask.left / boxW.toFloat(), mask.top / boxH.toFloat(),
+                    mask.right / boxW.toFloat(), mask.bottom / boxH.toFloat()
                 )
+                Measurement(ink, mask.tintable)
             } catch (e: Exception) {
                 Log.w(TAG, "Could not measure glyph content", e)
                 null
